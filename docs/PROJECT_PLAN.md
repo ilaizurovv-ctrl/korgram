@@ -4,7 +4,7 @@
 
 KorGram is an independent messenger targeting feature parity with modern full-featured messengers, using its own backend, database schema, API, and client protocol. Telegram-like capabilities are a product reference only: KorGram will not use Telegram APIs, MTProto, Telegram servers, proprietary Telegram code, branding, or visual assets.
 
-The first client is Windows x64 Desktop. The backend and API must remain platform-neutral so Android and other clients can be added later.
+The first and primary client is Android. The backend and API remain platform-neutral so other clients can be considered later.
 
 ## Current implementation
 
@@ -35,11 +35,13 @@ Anything not listed above is planned, not implemented.
 - [ ] Rate limits, resend cooldowns, abuse controls, and generic error responses.
 - [ ] Real SMS provider adapter (provider and cost to be decided; development OTP must remain local-only).
 
-### Phase 2 — Windows desktop foundation
-- [ ] Tauri 2 + React + TypeScript desktop shell.
-- [ ] Sign-in and profile setup flows.
-- [ ] Secure OS-backed local credential storage.
-- [ ] API client, error handling, reconnect strategy, and app update approach.
+### Phase 2 — Android client foundation
+- [x] Native Kotlin + Jetpack Compose application scaffold.
+- [x] Initial chat list, contacts, and settings navigation shell (demo content only).
+- [ ] Sign-in and profile setup flows connected to the KorGram API.
+- [ ] Secure Android Keystore-backed credential storage.
+- [ ] API client, error handling, reconnect strategy, and offline behavior.
+- [ ] Local persistence and notification foundation.
 
 ### Phase 3 — core messaging
 - [ ] Contacts and user discovery with privacy controls.
@@ -70,7 +72,7 @@ Anything not listed above is planned, not implemented.
 ### Phase 6 — calls and platform expansion
 - [ ] One-to-one voice/video calls.
 - [ ] Group calls and live streams, subject to infrastructure and cost review.
-- [ ] Android client.
+- [x] Android client project scaffold; functional messaging client remains planned.
 - [ ] Cross-platform notification delivery.
 
 ### Phase 7 — ecosystem and operations
@@ -79,7 +81,7 @@ Anything not listed above is planned, not implemented.
 - [ ] Admin and moderation console.
 - [ ] Observability, backups, restore drills, migrations, and incident procedures.
 - [ ] Load, soak, security, and failure-recovery tests.
-- [ ] Windows release packaging and signing strategy.
+- [ ] Android release packaging, signing, Play distribution, and update strategy.
 
 ## Architecture principles
 
