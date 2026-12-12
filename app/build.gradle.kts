@@ -14,11 +14,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "KORGRAM_API_BASE_URL", "\"${providers.gradleProperty("korgramApiBaseUrl").orElse("http://10.0.2.2:8080").get()}\"")
     }
 
-    val korGramApiBaseUrl = providers.gradleProperty("korgramApiBaseUrl").orElse("http://10.0.2.2:8080").get()
     buildFeatures { compose = true; buildConfig = true }
-    defaultConfig { buildConfigField("String", "KORGRAM_API_BASE_URL", "\"${korGramApiBaseUrl}\"") }
     buildTypes {
         debug { manifestPlaceholders["usesCleartextTraffic"] = "true" }
         release { manifestPlaceholders["usesCleartextTraffic"] = "false" }
