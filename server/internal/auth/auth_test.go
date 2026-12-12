@@ -7,108 +7,99 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 type testSender struct{ code string }
-
-func (s *testSender) SendCode(_, code string) error {
-	s.code = code
-	return nil
-}
+func (s *testSender) SendCode(_, code string) error { s.code = code; return nil }
 
 func TestPhoneCodeCreatesAccountAndCannotBeReused(t *testing.T) {
 	sender := &testSender{}
-	service, err := NewMemoryService(sender)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service, err := NewMemoryService(sender); if err != nil { t.Fatal(err) }
 	handler := NewHandler(service)
-
 	request := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/request", strings.NewReader(`{"phone":"+31612345678"}`))
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusAccepted {
-		t.Fatalf("request status = %d, want %d", response.Code, http.StatusAccepted)
-	}
-	var requested struct {
-		ChallengeID string `json:"challenge_id"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &requested); err != nil {
-		t.Fatal(err)
-	}
-	if requested.ChallengeID == "" || sender.code == "" {
-		t.Fatal("expected challenge ID and development delivery code")
-	}
-
+	response := httptest.NewRecorder(); handler.ServeHTTP(response, request)
+	if response.Code != http.StatusAccepted { t.Fatalf("request status = %d, want %d", response.Code, http.StatusAccepted) }
+	var requested struct { ChallengeID string `json:"challenge_id"` }
+	if err := json.Unmarshal(response.Body.Bytes(), &requested); err != nil { t.Fatal(err) }
+	if requested.ChallengeID == "" || sender.code == "" { t.Fatal("expected challenge ID and development delivery code") }
 	verifyBody := `{"challenge_id":"` + requested.ChallengeID + `","code":"` + sender.code + `"}`
 	verify := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/verify", strings.NewReader(verifyBody))
-	verifyResponse := httptest.NewRecorder()
-	handler.ServeHTTP(verifyResponse, verify)
-	if verifyResponse.Code != http.StatusOK {
-		t.Fatalf("verify status = %d, want %d: %s", verifyResponse.Code, http.StatusOK, verifyResponse.Body.String())
-	}
-	var result struct {
-		AccountID string `json:"account_id"`
-		Session   string `json:"session_token"`
-		IsNew     bool   `json:"is_new_account"`
-	}
-	if err := json.Unmarshal(verifyResponse.Body.Bytes(), &result); err != nil {
-		t.Fatal(err)
-	}
-	if result.AccountID == "" || result.Session == "" || !result.IsNew {
-		t.Fatalf("unexpected first verification result: %+v", result)
-	}
-
+	verifyResponse := httptest.NewRecorder(); handler.ServeHTTP(verifyResponse, verify)
+	if verifyResponse.Code != http.StatusOK { t.Fatalf("verify status = %d, want %d: %s", verifyResponse.Code, http.StatusOK, verifyResponse.Body.String()) }
+	var result struct { AccountID string `json:"account_id"`; Session string `json:"session_token"`; IsNew bool `json:"is_new_account"` }
+	if err := json.Unmarshal(verifyResponse.Body.Bytes(), &result); err != nil { t.Fatal(err) }
+	if result.AccountID == "" || result.Session == "" || !result.IsNew { t.Fatalf("unexpected first verification result: %+v", result) }
 	replay := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/verify", strings.NewReader(verifyBody))
-	replayResponse := httptest.NewRecorder()
-	handler.ServeHTTP(replayResponse, replay)
-	if replayResponse.Code != http.StatusUnauthorized {
-		t.Fatalf("replay status = %d, want %d", replayResponse.Code, http.StatusUnauthorized)
-	}
+	replayResponse := httptest.NewRecorder(); handler.ServeHTTP(replayResponse, replay)
+	if replayResponse.Code != http.StatusUnauthorized { t.Fatalf("replay status = %d, want %d", replayResponse.Code, http.StatusUnauthorized) }
 }
 
 func TestRequestRejectsNonE164Phone(t *testing.T) {
-	sender := &testSender{}
-	service, err := NewMemoryService(sender)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sender := &testSender{}; service, err := NewMemoryService(sender); if err != nil { t.Fatal(err) }
 	_, err = service.RequestCode("0612345678")
-	if err == nil {
-		t.Fatal("expected invalid phone number to be rejected")
-	}
-	if sender.code != "" {
-		t.Fatal("sender must not be called for invalid phone")
-	}
+	if err == nil { t.Fatal("expected invalid phone number to be rejected") }
+	if sender.code != "" { t.Fatal("sender must not be called for invalid phone") }
 }
 
-type fakeAccountStore struct {
-	id string
-	isNew bool
-	calls int
-}
-
+type fakeAccountStore struct { id string; isNew bool; calls int }
 func (s *fakeAccountStore) CreateOrGetAccount(_ context.Context, _ string) (string, bool, error) {
-	s.calls++
-	return s.id, s.isNew, nil
+	s.calls++; return s.id, s.isNew, nil
 }
 
 func TestPersistentServiceUsesAccountStore(t *testing.T) {
+	sender := &testSender{}; store := &fakeAccountStore{id: "persisted-account-id", isNew: true}
+	service, err := NewPersistentService(sender, store); if err != nil { t.Fatal(err) }
+	challengeID, err := service.RequestCode("+31612345678"); if err != nil { t.Fatal(err) }
+	result, err := service.VerifyCode(challengeID, sender.code); if err != nil { t.Fatal(err) }
+	if result.AccountID != store.id || !result.IsNew || store.calls != 1 { t.Fatalf("unexpected persistent result: %+v, store calls=%d", result, store.calls) }
+}
+
+func TestMeRequiresValidSessionAndReturnsProfile(t *testing.T) {
+	sender := &testSender{}; service, err := NewMemoryService(sender); if err != nil { t.Fatal(err) }
+	challengeID, err := service.RequestCode("+31612345678"); if err != nil { t.Fatal(err) }
+	login, err := service.VerifyCode(challengeID, sender.code); if err != nil { t.Fatal(err) }
+	handler := NewHandler(service)
+
+	unauthorized := httptest.NewRecorder()
+	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/v1/me", nil))
+	if unauthorized.Code != http.StatusUnauthorized { t.Fatalf("unauthorized status=%d", unauthorized.Code) }
+
+	request := httptest.NewRequest(http.MethodGet, "/v1/me", nil)
+	request.Header.Set("Authorization", "Bearer "+login.Session)
+	response := httptest.NewRecorder(); handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK { t.Fatalf("me status=%d body=%s", response.Code, response.Body.String()) }
+	var profile Profile
+	if err := json.Unmarshal(response.Body.Bytes(), &profile); err != nil { t.Fatal(err) }
+	if profile.AccountID != login.AccountID || profile.Phone != "+31612345678" { t.Fatalf("unexpected profile: %+v", profile) }
+}
+
+type durableFakeStore struct {
+	fakeAccountStore
+	tokenHash string
+	accountID string
+	expires time.Time
+}
+func (s *durableFakeStore) CreateSession(_ context.Context, hash, accountID string, expires time.Time) error {
+	s.tokenHash, s.accountID, s.expires = hash, accountID, expires; return nil
+}
+func (s *durableFakeStore) GetSessionAccount(_ context.Context, hash string) (string, error) {
+	if hash != s.tokenHash || time.Now().After(s.expires) { return "", context.DeadlineExceeded }
+	return s.accountID, nil
+}
+func (s *durableFakeStore) GetProfile(_ context.Context, id string) (Profile, error) {
+	return Profile{AccountID:id, Phone:"+31612345678", KorGramID:"KGTEST"}, nil
+}
+
+func TestPersistentServiceStoresOnlySessionHashAndLoadsProfile(t *testing.T) {
 	sender := &testSender{}
-	store := &fakeAccountStore{id: "persisted-account-id", isNew: true}
-	service, err := NewPersistentService(sender, store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	challengeID, err := service.RequestCode("+31612345678")
-	if err != nil {
-		t.Fatal(err)
-	}
-	result, err := service.VerifyCode(challengeID, sender.code)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.AccountID != store.id || !result.IsNew || store.calls != 1 {
-		t.Fatalf("unexpected persistent result: %+v, store calls=%d", result, store.calls)
-	}
+	store := &durableFakeStore{fakeAccountStore: fakeAccountStore{id:"account-123", isNew:true}}
+	service, err := NewPersistentService(sender, store); if err != nil { t.Fatal(err) }
+	challengeID, err := service.RequestCode("+31612345678"); if err != nil { t.Fatal(err) }
+	login, err := service.VerifyCode(challengeID, sender.code); if err != nil { t.Fatal(err) }
+	if store.tokenHash == "" || store.tokenHash == login.Session { t.Fatal("expected only a one-way session token hash to be persisted") }
+	id, err := service.Authenticate(context.Background(), login.Session)
+	if err != nil || id != login.AccountID { t.Fatalf("authenticate id=%q err=%v", id, err) }
+	profile, err := service.GetProfile(context.Background(), id)
+	if err != nil || profile.KorGramID != "KGTEST" { t.Fatalf("profile=%+v err=%v", profile, err) }
 }
