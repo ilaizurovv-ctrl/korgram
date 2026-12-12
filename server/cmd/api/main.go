@@ -57,7 +57,7 @@ func main() {
 			log.Print("WARNING: DATABASE_URL is empty; development accounts are temporary and will be lost on restart")
 		}
 
-		mux.Handle("/v1/auth/phone/", auth.NewHandler(service))
+		mux.Handle("/v1/", auth.NewHandler(service))
 		log.Print("WARNING: development OTP enabled; codes are logged and no SMS is sent")
 	}
 
