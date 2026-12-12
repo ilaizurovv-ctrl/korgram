@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -78,5 +79,36 @@ func TestRequestRejectsNonE164Phone(t *testing.T) {
 	}
 	if sender.code != "" {
 		t.Fatal("sender must not be called for invalid phone")
+	}
+}
+
+type fakeAccountStore struct {
+	id string
+	isNew bool
+	calls int
+}
+
+func (s *fakeAccountStore) CreateOrGetAccount(_ context.Context, _ string) (string, bool, error) {
+	s.calls++
+	return s.id, s.isNew, nil
+}
+
+func TestPersistentServiceUsesAccountStore(t *testing.T) {
+	sender := &testSender{}
+	store := &fakeAccountStore{id: "persisted-account-id", isNew: true}
+	service, err := NewPersistentService(sender, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	challengeID, err := service.RequestCode("+31612345678")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.VerifyCode(challengeID, sender.code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.AccountID != store.id || !result.IsNew || store.calls != 1 {
+		t.Fatalf("unexpected persistent result: %+v, store calls=%d", result, store.calls)
 	}
 }
