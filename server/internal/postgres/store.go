@@ -136,6 +136,10 @@ func (s *Store) CreateOrGetTelegramAccount(ctx context.Context, telegramUserID s
 	tx, err := s.pool.Begin(ctx)
 	if err != nil { return "", false, fmt.Errorf("begin Telegram account transaction: %w", err) }
 	defer tx.Rollback(ctx)
+	// Serialize first-time account creation for the same Telegram identity.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, telegramUserID); err != nil {
+		return "", false, fmt.Errorf("lock Telegram identity: %w", err)
+	}
 
 	var accountID string
 	err = tx.QueryRow(ctx, `SELECT account_id::text FROM account_identities WHERE provider = 'telegram' AND provider_user_id = $1`, telegramUserID).Scan(&accountID)
