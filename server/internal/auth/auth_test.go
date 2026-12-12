@@ -2,9 +2,9 @@ package auth
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -23,7 +23,7 @@ func TestPhoneCodeCreatesAccountAndCannotBeReused(t *testing.T) {
 	}
 	handler := NewHandler(service)
 
-	request := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/request", stringsReader(`{"phone":"+31612345678"}`))
+	request := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/request", strings.NewReader(`{"phone":"+31612345678"}`))
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if response.Code != http.StatusAccepted {
@@ -40,7 +40,7 @@ func TestPhoneCodeCreatesAccountAndCannotBeReused(t *testing.T) {
 	}
 
 	verifyBody := `{"challenge_id":"` + requested.ChallengeID + `","code":"` + sender.code + `"}`
-	verify := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/verify", stringsReader(verifyBody))
+	verify := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/verify", strings.NewReader(verifyBody))
 	verifyResponse := httptest.NewRecorder()
 	handler.ServeHTTP(verifyResponse, verify)
 	if verifyResponse.Code != http.StatusOK {
@@ -58,7 +58,7 @@ func TestPhoneCodeCreatesAccountAndCannotBeReused(t *testing.T) {
 		t.Fatalf("unexpected first verification result: %+v", result)
 	}
 
-	replay := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/verify", stringsReader(verifyBody))
+	replay := httptest.NewRequest(http.MethodPost, "/v1/auth/phone/verify", strings.NewReader(verifyBody))
 	replayResponse := httptest.NewRecorder()
 	handler.ServeHTTP(replayResponse, replay)
 	if replayResponse.Code != http.StatusUnauthorized {
@@ -79,15 +79,4 @@ func TestRequestRejectsNonE164Phone(t *testing.T) {
 	if sender.code != "" {
 		t.Fatal("sender must not be called for invalid phone")
 	}
-}
-
-type stringReader string
-
-func (s stringReader) Read(p []byte) (int, error) {
-	if len(s) == 0 {
-		return 0, io.EOF
-	}
-	n := copy(p, string(s))
-	s = s[n:]
-	return n, nil
 }
