@@ -14,6 +14,15 @@ import (
 	"time"
 )
 
+type telegramChallenge struct {
+	startTokenHash []byte
+	telegramID string
+	codeMAC []byte
+	expiresAt time.Time
+	attempts int
+	confirmed bool
+}
+
 type TelegramChallenge struct {
 	AttemptID string
 	TelegramID string
