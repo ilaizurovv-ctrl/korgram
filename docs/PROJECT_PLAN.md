@@ -11,7 +11,8 @@ The first client is Windows x64 Desktop. The backend and API must remain platfor
 - Go HTTP API with a health endpoint and graceful shutdown.
 - Development-only phone OTP request/verification using cryptographically generated codes.
 - PostgreSQL persistence for account records when DATABASE_URL is configured.
-- OTP challenges and sessions are currently process-local and are lost on restart.
+- PostgreSQL-backed account records and bearer sessions with expiry; current-session logout/revocation is implemented.
+- OTP challenges remain process-local and are lost on restart.
 - CI runs Go tests.
 
 Anything not listed above is planned, not implemented.
@@ -28,8 +29,8 @@ Anything not listed above is planned, not implemented.
 
 ### Phase 1 — identity and durable authentication
 - [ ] Persistent OTP challenges with expiry, attempt limits, and one-time use.
-- [x] Persistent sessions with hashed bearer tokens and expiry (explicit revocation and device metadata remain planned).
-- [ ] Authentication middleware and GET /v1/me.
+- [x] Persistent sessions with hashed bearer tokens, expiry, and current-session logout/revocation (device metadata and multi-device management remain planned).
+- [x] Bearer authentication and GET /v1/me.
 - [x] Initial profile fields: first/last name, display name, avatar URL metadata, unique KorGram ID (profile editing remains planned).
 - [ ] Rate limits, resend cooldowns, abuse controls, and generic error responses.
 - [ ] Real SMS provider adapter (provider and cost to be decided; development OTP must remain local-only).

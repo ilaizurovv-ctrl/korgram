@@ -84,6 +84,13 @@ func (s *Store) GetSessionAccount(ctx context.Context, tokenHash string) (string
 	return accountID, nil
 }
 
+func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	result, err := s.pool.Exec(ctx, `DELETE FROM auth_sessions WHERE token_hash = $1`, tokenHash)
+	if err != nil { return fmt.Errorf("revoke session: %w", err) }
+	if result.RowsAffected() == 0 { return fmt.Errorf("session not found") }
+	return nil
+}
+
 func (s *Store) GetProfile(ctx context.Context, accountID string) (auth.Profile, error) {
 	var p auth.Profile
 	err := s.pool.QueryRow(ctx, `

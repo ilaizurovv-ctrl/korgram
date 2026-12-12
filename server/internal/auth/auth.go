@@ -48,6 +48,10 @@ type SessionStore interface {
 	GetSessionAccount(ctx context.Context, tokenHash string) (string, error)
 }
 
+type SessionRevoker interface {
+	DeleteSession(ctx context.Context, tokenHash string) error
+}
+
 type Profile struct {
 	AccountID string `json:"account_id"`
 	Phone string `json:"phone"`
@@ -184,6 +188,22 @@ func (s *Service) Authenticate(ctx context.Context, token string) (string, error
 	return accountID, nil
 }
 
+// Logout revokes the current bearer session. Only a token hash is used for lookup.
+func (s *Service) Logout(ctx context.Context, token string) error {
+	if token == "" { return errors.New("missing session token") }
+	sum := sha256.Sum256([]byte(token))
+	hash := hex.EncodeToString(sum[:])
+	if revoker, ok := s.sessionStore.(SessionRevoker); ok {
+		return revoker.DeleteSession(ctx, hash)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.sessions[hash]; !ok { return errors.New("invalid or expired session") }
+	delete(s.sessions, hash)
+	delete(s.sessionExpiry, hash)
+	return nil
+}
+
 func (s *Service) GetProfile(ctx context.Context, accountID string) (Profile, error) {
 	if s.profileStore != nil { return s.profileStore.GetProfile(ctx, accountID) }
 	s.mu.Lock(); defer s.mu.Unlock()
@@ -202,6 +222,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/v1/auth/phone/request" && r.Method == http.MethodPost: h.requestCode(w, r)
 	case r.URL.Path == "/v1/auth/phone/verify" && r.Method == http.MethodPost: h.verifyCode(w, r)
 	case r.URL.Path == "/v1/me" && r.Method == http.MethodGet: h.me(w, r)
+	case r.URL.Path == "/v1/auth/logout" && r.Method == http.MethodPost: h.logout(w, r)
 	default: http.NotFound(w, r)
 	}
 }
@@ -218,6 +239,14 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 	profile, err := h.service.GetProfile(r.Context(), accountID)
 	if err != nil { http.Error(w, "profile unavailable", http.StatusNotFound); return }
 	writeJSON(w, http.StatusOK, profile)
+}
+
+func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	if err := h.service.Logout(r.Context(), bearerToken(r)); err != nil {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
