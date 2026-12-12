@@ -167,7 +167,7 @@ func TestTelegramLoginRejectsInvalidStartAndLimitsCodeAttempts(t *testing.T) {
 	if _, err := service.ConfirmTelegramStart("wrong-token", "123"); err == nil { t.Fatal("invalid start token must be rejected") }
 	if _, err := service.ConfirmTelegramStart(startToken, "123"); err != nil { t.Fatal(err) }
 	for i := 0; i < maxAttempts; i++ {
-		if _, err := service.VerifyTelegramCode(attemptID, "000000"); err == nil { t.Fatal("wrong code must be rejected") }
+		if _, err := service.VerifyTelegramCode(attemptID, "x"); err == nil { t.Fatal("wrong code must be rejected") }
 	}
 	if _, err := service.VerifyTelegramCode(attemptID, "000000"); err == nil { t.Fatal("attempt limit must invalidate challenge") }
 }
