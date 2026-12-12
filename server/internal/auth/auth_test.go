@@ -144,3 +144,42 @@ func TestLogoutRevokesPersistentSession(t *testing.T) {
 		t.Fatal("persistent session must be rejected after logout")
 	}
 }
+
+func TestTelegramLoginBindsNumericIdentityAndConsumesCode(t *testing.T) {
+	service, err := NewMemoryService(nil)
+	if err != nil { t.Fatal(err) }
+	attemptID, startToken, err := service.BeginTelegramLogin()
+	if err != nil { t.Fatal(err) }
+	code, err := service.ConfirmTelegramStart(startToken, "987654321")
+	if err != nil { t.Fatal(err) }
+	login, err := service.VerifyTelegramCode(attemptID, code)
+	if err != nil { t.Fatal(err) }
+	if login.AccountID == "" || login.Session == "" || !login.IsNew { t.Fatalf("unexpected Telegram login: %+v", login) }
+	replay, err := service.VerifyTelegramCode(attemptID, code)
+	if err == nil || replay.Session != "" { t.Fatal("Telegram code must be single-use") }
+}
+
+func TestTelegramLoginRejectsInvalidStartAndLimitsCodeAttempts(t *testing.T) {
+	service, err := NewMemoryService(nil)
+	if err != nil { t.Fatal(err) }
+	attemptID, startToken, err := service.BeginTelegramLogin()
+	if err != nil { t.Fatal(err) }
+	if _, err := service.ConfirmTelegramStart("wrong-token", "123"); err == nil { t.Fatal("invalid start token must be rejected") }
+	if _, err := service.ConfirmTelegramStart(startToken, "123"); err != nil { t.Fatal(err) }
+	for i := 0; i < maxAttempts; i++ {
+		if _, err := service.VerifyTelegramCode(attemptID, "000000"); err == nil { t.Fatal("wrong code must be rejected") }
+	}
+	if _, err := service.VerifyTelegramCode(attemptID, "000000"); err == nil { t.Fatal("attempt limit must invalidate challenge") }
+}
+
+func TestTelegramHTTPRequestAndVerify(t *testing.T) {
+	service, err := NewMemoryService(nil)
+	if err != nil { t.Fatal(err) }
+	handler := NewHandler(service, "korgram_auth_bot")
+	request := httptest.NewRecorder()
+	handler.ServeHTTP(request, httptest.NewRequest(http.MethodPost, "/v1/auth/telegram/request", strings.NewReader(`{}`)))
+	if request.Code != http.StatusAccepted { t.Fatalf("request status=%d body=%s", request.Code, request.Body.String()) }
+	var issued struct { AttemptID string `json:"attempt_id"`; BotURL string `json:"bot_url"` }
+	if err := json.Unmarshal(request.Body.Bytes(), &issued); err != nil { t.Fatal(err) }
+	if issued.AttemptID == "" || !strings.HasPrefix(issued.BotURL, "https://t.me/korgram_auth_bot?start=") { t.Fatalf("unexpected login response: %+v", issued) }
+}
