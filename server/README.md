@@ -91,3 +91,31 @@ curl -X POST http://localhost:8080/v1/auth/logout \
 ```
 
 A successful logout returns HTTP 204. The revoked token can no longer access authenticated endpoints.
+
+## Telegram bot sign-in (early implementation)
+
+The Telegram-only flow is enabled when both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME` are configured. Create a bot with BotFather, then set these values as deployment secrets/environment variables. Never commit the token or paste it into source control.
+
+For local development, set:
+- `TELEGRAM_BOT_TOKEN`: secret token from BotFather.
+- `TELEGRAM_BOT_USERNAME`: bot username without the leading `@`.
+- `DATABASE_URL`: PostgreSQL connection string for persistent accounts and sessions.
+- `PORT`: optional HTTP port (default 8080).
+
+The bot uses Bot API long polling; run only one API instance/poller for this bot token and do not configure a webhook at the same time.
+
+### API
+
+1. `POST /v1/auth/telegram/request` returns `attempt_id`, `bot_url`, and `expires_in`.
+2. The Android app opens `bot_url`. The user presses Start; the bot sends a six-digit code.
+3. `POST /v1/auth/telegram/verify` with `{"attempt_id":"…","code":"123456"}` returns a KorGram session token.
+4. The client sends the session as `Authorization: Bearer …` to `/v1/me`.
+
+Example request:
+```bash
+curl -X POST http://localhost:8080/v1/auth/telegram/request
+```
+
+The current Telegram challenge/start-token state is held in process memory, expires after five minutes, and allows at most five code attempts. It is not yet durable across restarts and has not yet received production rate limiting or an external security review. Do not expose public registration until persistent challenge storage, rate limits, deployment secrets, HTTPS, and end-to-end testing are complete.
+
+The Android app defaults to the Android emulator API address `http://10.0.2.2:8080`. Set `korgramApiBaseUrl` in Gradle properties to your HTTPS API URL for a physical device or deployment. Cleartext traffic is enabled only in the debug build; release builds disallow it.
