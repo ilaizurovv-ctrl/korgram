@@ -4,13 +4,13 @@ An independent messaging platform, built from scratch. KorGram is not based on T
 
 ## Project status
 
-**Stage:** project bootstrap / planning.
+**Stage:** backend foundation + first Android UI scaffold.
 
-This repository currently contains the initial project documentation. It is not yet a working messenger.
+The repository contains an early Go API and a native Android application shell. It is not yet a usable messenger; the Android screens currently show demo content.
 
 ## Initial goals
 
-- Windows x64 desktop client first.
+- Android app first (native Kotlin + Jetpack Compose).
 - Go backend with a modular-monolith architecture.
 - PostgreSQL for persistent server data.
 - WebSocket transport for real-time events.
@@ -21,7 +21,7 @@ This repository currently contains the initial project documentation. It is not 
 ## Planned technology
 
 - Backend: Go
-- Desktop: Tauri 2, React, TypeScript
+- Android: Kotlin, Jetpack Compose
 - Local database: SQLite
 - Server database: PostgreSQL
 - Realtime: WebSocket
@@ -34,7 +34,7 @@ This repository currently contains the initial project documentation. It is not 
 ```text
 korgram/
 ├── server/
-├── desktop/
+├── app/ (Android)
 ├── protocol/
 ├── infrastructure/
 ├── docs/
@@ -51,4 +51,4 @@ korgram/
 
 ## Development
 
-Implementation will be added in small, testable stages. See [the project plan](docs/PROJECT_PLAN.md).
+Open the repository root in Android Studio to load the Android app. See [app setup](app/README.md) and [the project plan](docs/PROJECT_PLAN.md).

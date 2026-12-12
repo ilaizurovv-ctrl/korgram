@@ -34,3 +34,13 @@ uploads/
 Thumbs.db
 .idea/
 .vscode/
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.jks
+*.keystore
+captures/
+.externalNativeBuild/
+.cxx/
