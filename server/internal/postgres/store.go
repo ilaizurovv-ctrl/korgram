@@ -17,33 +17,38 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil { return nil, fmt.Errorf("parse PostgreSQL connection: %w", err) }
 	if err := pool.Ping(ctx); err != nil { pool.Close(); return nil, fmt.Errorf("connect to PostgreSQL: %w", err) }
-	_, err = pool.Exec(ctx, `
-		CREATE TABLE IF NOT EXISTS accounts (
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS accounts (
 			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 			phone_e164 TEXT NOT NULL UNIQUE,
 			display_name TEXT NOT NULL DEFAULT '',
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			CONSTRAINT accounts_phone_e164_format CHECK (phone_e164 ~ '^\+[1-9][0-9]{7,14}$')
-		);
-		ALTER TABLE accounts ADD COLUMN IF NOT EXISTS first_name TEXT NOT NULL DEFAULT '';
-		ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_name TEXT NOT NULL DEFAULT '';
-		ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT '';
-		ALTER TABLE accounts ADD COLUMN IF NOT EXISTS korgram_id TEXT;
-		UPDATE accounts SET korgram_id = 'KG' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)) WHERE korgram_id IS NULL;
-		ALTER TABLE accounts ALTER COLUMN korgram_id SET NOT NULL;
-		CREATE UNIQUE INDEX IF NOT EXISTS accounts_korgram_id_idx ON accounts (korgram_id);
-		CREATE INDEX IF NOT EXISTS accounts_created_at_idx ON accounts (created_at);
-		CREATE TABLE IF NOT EXISTS auth_sessions (
+			CONSTRAINT accounts_phone_e164_format CHECK (phone_e164 ~ '^\\+[1-9][0-9]{7,14}$')
+		)`,
+		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS first_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS korgram_id TEXT`,
+		`UPDATE accounts SET korgram_id = 'KG' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)) WHERE korgram_id IS NULL`,
+		`ALTER TABLE accounts ALTER COLUMN korgram_id SET NOT NULL`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS accounts_korgram_id_idx ON accounts (korgram_id)`,
+		`CREATE INDEX IF NOT EXISTS accounts_created_at_idx ON accounts (created_at)`,
+		`CREATE TABLE IF NOT EXISTS auth_sessions (
 			token_hash CHAR(64) PRIMARY KEY,
 			account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
 			expires_at TIMESTAMPTZ NOT NULL,
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-		);
-		CREATE INDEX IF NOT EXISTS auth_sessions_account_id_idx ON auth_sessions (account_id);
-		CREATE INDEX IF NOT EXISTS auth_sessions_expires_at_idx ON auth_sessions (expires_at);
-	`)
-	if err != nil { pool.Close(); return nil, fmt.Errorf("initialize identity schema: %w", err) }
+		)`,
+		`CREATE INDEX IF NOT EXISTS auth_sessions_account_id_idx ON auth_sessions (account_id)`,
+		`CREATE INDEX IF NOT EXISTS auth_sessions_expires_at_idx ON auth_sessions (expires_at)`,
+	}
+	for _, statement := range statements {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("initialize identity schema: %w", err)
+		}
+	}
 	return &Store{pool: pool}, nil
 }
 
