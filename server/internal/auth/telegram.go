@@ -11,7 +11,6 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
-	"time"
 )
 
 type telegramChallenge struct {
