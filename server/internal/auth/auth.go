@@ -76,6 +76,7 @@ type Service struct {
 	accounts map[string]*account
 	sessions map[string]string // SHA-256 token hash -> account ID (memory mode only)
 	sessionExpiry map[string]time.Time
+	telegramChallenges map[string]*telegramChallenge
 	key []byte
 	sender CodeSender
 	now func() time.Time
@@ -213,12 +214,18 @@ func (s *Service) GetProfile(ctx context.Context, accountID string) (Profile, er
 	return Profile{}, errors.New("profile not found")
 }
 
-type Handler struct { service *Service }
+type Handler struct { service *Service; botUsername string }
 
-func NewHandler(service *Service) http.Handler { return &Handler{service: service} }
+func NewHandler(service *Service, botUsername ...string) http.Handler {
+	name := ""
+	if len(botUsername) > 0 { name = strings.TrimPrefix(botUsername[0], "@") }
+	return &Handler{service: service, botUsername: name}
+}
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
+	case r.URL.Path == "/v1/auth/telegram/request" && r.Method == http.MethodPost: h.requestTelegramLogin(w, r)
+	case r.URL.Path == "/v1/auth/telegram/verify" && r.Method == http.MethodPost: h.verifyTelegramLogin(w, r)
 	case r.URL.Path == "/v1/auth/phone/request" && r.Method == http.MethodPost: h.requestCode(w, r)
 	case r.URL.Path == "/v1/auth/phone/verify" && r.Method == http.MethodPost: h.verifyCode(w, r)
 	case r.URL.Path == "/v1/me" && r.Method == http.MethodGet: h.me(w, r)
