@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/ilaizurovv-ctrl/korgram/server/internal/auth"
 	"github.com/ilaizurovv-ctrl/korgram/server/internal/health"
 )
 
@@ -21,6 +23,19 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/health", health.Handler())
+
+	// The in-memory OTP implementation is intentionally restricted to local development.
+	// It loses accounts and sessions on restart and must not be exposed publicly.
+	if os.Getenv("AUTH_DEV_OTP") == "true" {
+		service, err := auth.NewMemoryService(auth.DevLogSender{
+			Logger: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		})
+		if err != nil {
+			log.Fatalf("initialize development auth: %v", err)
+		}
+		mux.Handle("/v1/auth/phone/", auth.NewHandler(service))
+		log.Print("WARNING: local development OTP enabled; codes are logged and no SMS is sent")
+	}
 
 	server := &http.Server{
 		Addr:              ":" + port,
