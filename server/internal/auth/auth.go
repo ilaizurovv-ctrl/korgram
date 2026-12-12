@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -41,7 +42,12 @@ type account struct {
 	phone string
 }
 
+type AccountStore interface {
+	CreateOrGetAccount(ctx context.Context, phone string) (accountID string, isNew bool, err error)
+}
+
 type Service struct {
+	accountStore AccountStore
 	mu         sync.Mutex
 	challenges map[string]*challenge
 	accounts   map[string]*account
@@ -64,6 +70,20 @@ func NewMemoryService(sender CodeSender) (*Service, error) {
 		sender:     sender,
 		now:        time.Now,
 	}, nil
+}
+
+// NewPersistentService uses PostgreSQL for durable account records. OTP challenges and
+// sessions remain process-local in this first persistence milestone.
+func NewPersistentService(sender CodeSender, store AccountStore) (*Service, error) {
+	service, err := NewMemoryService(sender)
+	if err != nil {
+		return nil, err
+	}
+	if store == nil {
+		return nil, errors.New("account store is required")
+	}
+	service.accountStore = store
+	return service, nil
 }
 
 func randomHex(bytes int) (string, error) {
@@ -148,9 +168,15 @@ func (s *Service) VerifyCode(challengeID, code string) (VerifyResult, error) {
 		return VerifyResult{}, errors.New("invalid or expired code")
 	}
 
-	delete(s.challenges, challengeID) // A challenge can be used only once.
 	acc, exists := s.accounts[ch.phone]
-	if !exists {
+	if s.accountStore != nil {
+		id, isNew, err := s.accountStore.CreateOrGetAccount(context.Background(), ch.phone)
+		if err != nil {
+			return VerifyResult{}, fmt.Errorf("persist account: %w", err)
+		}
+		acc = &account{id: id, phone: ch.phone}
+		exists = !isNew
+	} else if !exists {
 		id, err := randomHex(16)
 		if err != nil {
 			return VerifyResult{}, err
@@ -158,6 +184,7 @@ func (s *Service) VerifyCode(challengeID, code string) (VerifyResult, error) {
 		acc = &account{id: id, phone: ch.phone}
 		s.accounts[ch.phone] = acc
 	}
+	delete(s.challenges, challengeID) // A challenge can be used only once, after persistence succeeds.
 	token, err := randomHex(32)
 	if err != nil {
 		return VerifyResult{}, err
