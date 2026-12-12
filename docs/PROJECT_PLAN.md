@@ -9,7 +9,8 @@ The first and primary client is Android. The backend and API remain platform-neu
 ## Current implementation
 
 - Go HTTP API with a health endpoint and graceful shutdown.
-- Telegram Bot API long polling, five-minute one-time login codes, Telegram-ID account linking, and Telegram-only login endpoints are implemented (challenge state is currently in memory).
+- Telegram Bot API long polling, five-minute one-time login codes, Telegram-ID account linking, and Telegram-only login endpoints are implemented.
+- PostgreSQL-backed Telegram challenges, single-use verification, attempt counters, and stable HMAC key support are implemented.
 - PostgreSQL persistence for account records when DATABASE_URL is configured.
 - PostgreSQL-backed account records and bearer sessions with expiry; current-session logout/revocation is implemented.
 - OTP challenges remain process-local and are lost on restart.
@@ -31,7 +32,7 @@ Anything not listed above is planned, not implemented.
 - [x] Select Telegram bot as the only initial sign-in provider; phone/SMS fallback is out of scope.
 - [x] Add migration design for optional phone numbers and provider-based account identities.
 - [x] Implement Telegram bot challenge creation, Bot API long polling, and one-time code verification.
-- [ ] Move Telegram challenge state to PostgreSQL before public registration.
+- [x] Move Telegram challenge state to PostgreSQL before public registration.
 - [x] Persistent sessions with hashed bearer tokens, expiry, and current-session logout/revocation (device metadata and multi-device management remain planned).
 - [x] Bearer authentication and GET /v1/me.
 - [x] Initial profile fields: first/last name, display name, avatar URL metadata, unique KorGram ID (profile editing remains planned).
