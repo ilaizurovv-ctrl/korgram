@@ -48,7 +48,10 @@ func main() {
 			sender = auth.DevLogSender{Logger: slog.New(slog.NewTextHandler(os.Stderr, nil))}
 		}
 		var service *auth.Service
-		if store != nil {
+		if store != nil && botToken != "" {
+			hmacKey := []byte(os.Getenv("AUTH_HMAC_KEY"))
+			service, err = auth.NewPersistentServiceWithKey(sender, store, hmacKey)
+		} else if store != nil {
 			service, err = auth.NewPersistentService(sender, store)
 		} else {
 			service, err = auth.NewMemoryService(sender)
