@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: server/go.mod
       - name: Download Go dependencies
         working-directory: server
-        run: go mod download
+        run: go mod tidy
       - name: Run tests
         working-directory: server
         run: go test ./...
