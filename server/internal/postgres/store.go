@@ -26,6 +26,17 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			CONSTRAINT accounts_phone_e164_format CHECK (phone_e164 ~ '^\+[1-9][0-9]{7,14}$')
 		)`,
+		 `ALTER TABLE accounts ALTER COLUMN phone_e164 DROP NOT NULL`,
+		`CREATE TABLE IF NOT EXISTS account_identities (
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			provider TEXT NOT NULL CHECK (provider IN ('telegram', 'phone')),
+			provider_user_id TEXT NOT NULL,
+			verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (provider, provider_user_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS account_identities_account_id_idx ON account_identities (account_id)`,
 		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS first_name TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_name TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''`,
@@ -66,6 +77,28 @@ func (s *Store) CreateOrGetAccount(ctx context.Context, phone string) (string, b
 	return id, created, nil
 }
 
+func (s *Store) CreateOrGetTelegramAccount(ctx context.Context, telegramUserID string) (string, bool, error) {
+	if telegramUserID == "" { return "", false, fmt.Errorf("Telegram user ID is required") }
+	tx, err := s.pool.Begin(ctx)
+	if err != nil { return "", false, fmt.Errorf("begin Telegram account transaction: %w", err) }
+	defer tx.Rollback(ctx)
+
+	var accountID string
+	err = tx.QueryRow(ctx, `SELECT account_id::text FROM account_identities WHERE provider = 'telegram' AND provider_user_id = $1`, telegramUserID).Scan(&accountID)
+	if err == nil {
+		if err := tx.Commit(ctx); err != nil { return "", false, fmt.Errorf("commit Telegram identity lookup: %w", err) }
+		return accountID, false, nil
+	}
+	if err != pgx.ErrNoRows { return "", false, fmt.Errorf("find Telegram identity: %w", err) }
+
+	err = tx.QueryRow(ctx, `INSERT INTO accounts (phone_e164) VALUES (NULL) RETURNING id::text`).Scan(&accountID)
+	if err != nil { return "", false, fmt.Errorf("create Telegram account: %w", err) }
+	_, err = tx.Exec(ctx, `INSERT INTO account_identities (account_id, provider, provider_user_id) VALUES ($1, 'telegram', $2)`, accountID, telegramUserID)
+	if err != nil { return "", false, fmt.Errorf("link Telegram identity: %w", err) }
+	if err := tx.Commit(ctx); err != nil { return "", false, fmt.Errorf("commit Telegram account: %w", err) }
+	return accountID, true, nil
+}
+
 func (s *Store) CreateSession(ctx context.Context, tokenHash, accountID string, expiresAt time.Time) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO auth_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)
@@ -94,7 +127,7 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 func (s *Store) GetProfile(ctx context.Context, accountID string) (auth.Profile, error) {
 	var p auth.Profile
 	err := s.pool.QueryRow(ctx, `
-		SELECT id::text, phone_e164, display_name, first_name, last_name, korgram_id, avatar_url, created_at
+		SELECT id::text, COALESCE(phone_e164, ''), display_name, first_name, last_name, korgram_id, avatar_url, created_at
 		FROM accounts WHERE id = $1
 	`, accountID).Scan(&p.AccountID, &p.Phone, &p.DisplayName, &p.FirstName, &p.LastName, &p.KorGramID, &p.AvatarURL, &p.CreatedAt)
 	if err != nil { return auth.Profile{}, fmt.Errorf("get profile: %w", err) }
