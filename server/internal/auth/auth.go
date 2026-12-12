@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"regexp"
 	"strings"
@@ -113,16 +114,11 @@ func (s *Service) RequestCode(phone string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	randomCode, err := randomHex(4)
+	codeNumber, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("generate verification code: %w", err)
 	}
-	// Map eight random hexadecimal digits to a six-digit decimal OTP.
-	var codeNumber uint32
-	for _, digit := range randomCode {
-		codeNumber = (codeNumber*16 + uint32(strings.IndexByte("0123456789abcdef", byte(digit)))) % 1000000
-	}
-	code := fmt.Sprintf("%06d", codeNumber)
+	code := fmt.Sprintf("%06d", codeNumber.Int64())
 
 	s.mu.Lock()
 	s.challenges[challengeID] = &challenge{
