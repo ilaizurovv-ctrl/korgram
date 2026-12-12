@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET" />
     <application
+        android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:allowBackup="false"
         android:label="KorGram"
         android:supportsRtl="true"
