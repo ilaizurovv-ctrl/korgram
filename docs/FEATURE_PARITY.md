@@ -61,8 +61,8 @@ Legend:
 - [ ] Screen sharing / live streaming (later; infrastructure and cost review required).
 
 ## Platform and ecosystem
-- [ ] Windows x64 desktop client (first client target).
-- [ ] Android client (later).
+- [x] Android native app scaffold (Kotlin + Jetpack Compose; demo screens only).
+- [ ] Android authentication, real chat UI, local storage, notifications, and release build.
 - [ ] Cross-device sync and notifications.
 - [ ] Bot API with scoped permissions and abuse controls.
 - [ ] Optional mini-app / integration framework.
