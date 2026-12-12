@@ -31,7 +31,7 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 			display_name TEXT NOT NULL DEFAULT '',
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-			CONSTRAINT accounts_phone_e164_format CHECK (phone_e164 ~ '^\\+[1-9][0-9]{7,14}$')
+			CONSTRAINT accounts_phone_e164_format CHECK (phone_e164 ~ '\+[1-9][0-9]{7,14}$')
 		)
 	`)
 	if err != nil {
