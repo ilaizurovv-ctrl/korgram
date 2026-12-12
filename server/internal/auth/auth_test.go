@@ -79,13 +79,19 @@ type durableFakeStore struct {
 	tokenHash string
 	accountID string
 	expires time.Time
+	revoked bool
 }
 func (s *durableFakeStore) CreateSession(_ context.Context, hash, accountID string, expires time.Time) error {
 	s.tokenHash, s.accountID, s.expires = hash, accountID, expires; return nil
 }
 func (s *durableFakeStore) GetSessionAccount(_ context.Context, hash string) (string, error) {
-	if hash != s.tokenHash || time.Now().After(s.expires) { return "", context.DeadlineExceeded }
+	if hash != s.tokenHash || s.revoked || time.Now().After(s.expires) { return "", context.DeadlineExceeded }
 	return s.accountID, nil
+}
+func (s *durableFakeStore) DeleteSession(_ context.Context, hash string) error {
+	if hash != s.tokenHash { return context.DeadlineExceeded }
+	s.revoked = true
+	return nil
 }
 func (s *durableFakeStore) GetProfile(_ context.Context, id string) (Profile, error) {
 	return Profile{AccountID:id, Phone:"+31612345678", KorGramID:"KGTEST"}, nil
@@ -102,4 +108,39 @@ func TestPersistentServiceStoresOnlySessionHashAndLoadsProfile(t *testing.T) {
 	if err != nil || id != login.AccountID { t.Fatalf("authenticate id=%q err=%v", id, err) }
 	profile, err := service.GetProfile(context.Background(), id)
 	if err != nil || profile.KorGramID != "KGTEST" { t.Fatalf("profile=%+v err=%v", profile, err) }
+}
+
+func TestLogoutRevokesMemorySessionAndEndpoint(t *testing.T) {
+	sender := &testSender{}
+	service, err := NewMemoryService(sender)
+	if err != nil { t.Fatal(err) }
+	challengeID, err := service.RequestCode("+31612345678")
+	if err != nil { t.Fatal(err) }
+	login, err := service.VerifyCode(challengeID, sender.code)
+	if err != nil { t.Fatal(err) }
+
+	handler := NewHandler(service)
+	request := httptest.NewRequest(http.MethodPost, "/v1/auth/logout", nil)
+	request.Header.Set("Authorization", "Bearer "+login.Session)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent { t.Fatalf("logout status=%d body=%s", response.Code, response.Body.String()) }
+	if _, err := service.Authenticate(context.Background(), login.Session); err == nil {
+		t.Fatal("session must be rejected after logout")
+	}
+}
+
+func TestLogoutRevokesPersistentSession(t *testing.T) {
+	sender := &testSender{}
+	store := &durableFakeStore{fakeAccountStore: fakeAccountStore{id:"account-123", isNew:true}}
+	service, err := NewPersistentService(sender, store)
+	if err != nil { t.Fatal(err) }
+	challengeID, err := service.RequestCode("+31612345678")
+	if err != nil { t.Fatal(err) }
+	login, err := service.VerifyCode(challengeID, sender.code)
+	if err != nil { t.Fatal(err) }
+	if err := service.Logout(context.Background(), login.Session); err != nil { t.Fatal(err) }
+	if _, err := service.Authenticate(context.Background(), login.Session); err == nil {
+		t.Fatal("persistent session must be rejected after logout")
+	}
 }
