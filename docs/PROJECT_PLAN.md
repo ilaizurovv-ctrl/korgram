@@ -28,9 +28,9 @@ Anything not listed above is planned, not implemented.
 
 ### Phase 1 — identity and durable authentication
 - [ ] Persistent OTP challenges with expiry, attempt limits, and one-time use.
-- [ ] Persistent sessions with hashed bearer tokens, expiry, revocation, and device metadata.
+- [x] Persistent sessions with hashed bearer tokens and expiry (explicit revocation and device metadata remain planned).
 - [ ] Authentication middleware and GET /v1/me.
-- [ ] Profile fields: first/last name, display name, avatar metadata, unique KorGram ID.
+- [x] Initial profile fields: first/last name, display name, avatar URL metadata, unique KorGram ID (profile editing remains planned).
 - [ ] Rate limits, resend cooldowns, abuse controls, and generic error responses.
 - [ ] Real SMS provider adapter (provider and cost to be decided; development OTP must remain local-only).
 
