@@ -99,7 +99,8 @@ The Telegram-only flow is enabled when both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_B
 For local development, set:
 - `TELEGRAM_BOT_TOKEN`: secret token from BotFather.
 - `TELEGRAM_BOT_USERNAME`: bot username without the leading `@`.
-- `DATABASE_URL`: PostgreSQL connection string for persistent accounts and sessions.
+- `DATABASE_URL`: PostgreSQL connection string for persistent accounts, sessions, and Telegram login challenges.
+- `AUTH_HMAC_KEY`: stable secret of at least 32 bytes, used to hash login codes. Generate one with `openssl rand -hex 32`; keep it in the hosting provider secret settings and do not rotate it without planning for active login challenges.
 - `PORT`: optional HTTP port (default 8080).
 
 The bot uses Bot API long polling; run only one API instance/poller for this bot token and do not configure a webhook at the same time.
@@ -116,6 +117,6 @@ Example request:
 curl -X POST http://localhost:8080/v1/auth/telegram/request
 ```
 
-The current Telegram challenge/start-token state is held in process memory, expires after five minutes, and allows at most five code attempts. It is not yet durable across restarts and has not yet received production rate limiting or an external security review. Do not expose public registration until persistent challenge storage, rate limits, deployment secrets, HTTPS, and end-to-end testing are complete.
+When PostgreSQL is configured, Telegram challenge/start-token hashes, confirmation state, code MACs, expiry, and failed-attempt counters are stored durably. The stable `AUTH_HMAC_KEY` is required in this mode so verification survives API restarts. Without PostgreSQL, challenge state remains in process memory and is for local development only. Production rate limiting, deployment/HTTPS configuration, and end-to-end security testing are still required; do not expose public registration until those are complete.
 
 The Android app defaults to the Android emulator API address `http://10.0.2.2:8080`. Set `korgramApiBaseUrl` in Gradle properties to your HTTPS API URL for a physical device or deployment. Cleartext traffic is enabled only in the debug build; release builds disallow it.
