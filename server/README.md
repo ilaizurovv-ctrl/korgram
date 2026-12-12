@@ -61,7 +61,7 @@ AUTH_DEV_OTP=true go run ./cmd/api
 
 At startup the current schema is ensured, including profile fields and `auth_sessions`. The equivalent SQL migrations are in `migrations/`. Existing account rows are retained; missing KorGram IDs are generated once.
 
-A successful verification returns a bearer `session_token` and `expires_in` (30 days). PostgreSQL stores only the SHA-256 hash of the token, never the raw token. Sessions expire automatically; explicit logout/revocation and device/session management are planned for a later step.
+A successful verification returns a bearer `session_token` and `expires_in` (30 days). PostgreSQL stores only the SHA-256 hash of the token, never the raw token. Sessions expire automatically. `POST /v1/auth/logout` revokes the current bearer token in PostgreSQL or memory mode. Device/session listing and revoking other devices are still planned.
 
 Read the signed-in profile:
 
@@ -78,5 +78,16 @@ The development OTP is still printed to server logs; no real SMS is sent. Never 
 
 - OTP challenges remain process-local and disappear on restart.
 - Development OTP logs verification codes; this is strictly local development functionality.
-- Real SMS delivery, OTP resend throttling, rate limiting, logout/revocation, profile editing, and production authentication hardening are not implemented.
+- Real SMS delivery, OTP resend throttling, rate limiting, device/session listing, profile editing, and production authentication hardening are not implemented.
 - Do not put database credentials in Git. Use environment secrets on the machine that runs the server.
+
+## Logout
+
+Revoke the current session:
+
+```bash
+curl -X POST http://localhost:8080/v1/auth/logout \
+  -H 'Authorization: Bearer YOUR_SESSION_TOKEN'
+```
+
+A successful logout returns HTTP 204. The revoked token can no longer access authenticated endpoints.
