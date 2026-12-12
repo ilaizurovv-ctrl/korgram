@@ -12,7 +12,8 @@ Legend:
 - [x] Account record persisted in PostgreSQL when configured.
 - [ ] Real SMS delivery provider.
 - [ ] Persistent OTP challenges, resend cooldown, rate limits, anti-enumeration.
-- [ ] Persistent sessions, expiry, revocation, device/session list.
+- [x] Persistent sessions with hashed tokens and expiry; revoke current session via logout endpoint.
+- [ ] Device/session list and revocation of other devices.
 - [ ] Profile setup and editing; avatar; unique KorGram ID.
 - [ ] Multi-device sign-in and device management.
 - [ ] Optional passkeys / additional account protection.
