@@ -77,6 +77,7 @@ type Service struct {
 	sessions map[string]string // SHA-256 token hash -> account ID (memory mode only)
 	sessionExpiry map[string]time.Time
 	telegramChallenges map[string]*telegramChallenge
+	telegramStore TelegramChallengeStore
 	key []byte
 	sender CodeSender
 	now func() time.Time
@@ -100,6 +101,16 @@ func NewPersistentService(sender CodeSender, store AccountStore) (*Service, erro
 	service.accountStore = store
 	if sessions, ok := store.(SessionStore); ok { service.sessionStore = sessions }
 	if profiles, ok := store.(ProfileStore); ok { service.profileStore = profiles }
+	if challenges, ok := store.(TelegramChallengeStore); ok { service.telegramStore = challenges }
+	return service, nil
+}
+
+
+func NewPersistentServiceWithKey(sender CodeSender, store AccountStore, key []byte) (*Service, error) {
+	if len(key) < 32 { return nil, errors.New("AUTH_HMAC_KEY must contain at least 32 bytes") }
+	service, err := NewPersistentService(sender, store)
+	if err != nil { return nil, err }
+	service.key = append([]byte(nil), key...)
 	return service, nil
 }
 
