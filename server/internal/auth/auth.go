@@ -54,7 +54,7 @@ type SessionRevoker interface {
 
 type Profile struct {
 	AccountID string `json:"account_id"`
-	Phone string `json:"phone"`
+	Phone string `json:"phone,omitempty"`
 	DisplayName string `json:"display_name"`
 	FirstName string `json:"first_name"`
 	LastName string `json:"last_name"`
