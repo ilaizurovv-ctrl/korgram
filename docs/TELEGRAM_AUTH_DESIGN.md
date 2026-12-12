@@ -45,4 +45,4 @@ KorGram remains independent at the application layer: its accounts, database, se
 3. Add Android deep-link handling, Telegram handoff, code entry, and secure session storage.
 4. Configure the bot token as a deployment secret and test end-to-end before enabling public sign-up.
 
-An early in-memory implementation now exists for API challenge creation, Bot API long polling, code delivery, and Android code entry/session storage. The challenge state is not durable across restarts, and rate limiting and end-to-end deployment tests remain outstanding. This is not production-ready authentication.
+An early in-memory implementation now exists for API challenge creation, Bot API long polling, code delivery, and Android code entry/session storage. PostgreSQL-backed challenge storage now preserves challenge state across API restarts when `DATABASE_URL` and a stable `AUTH_HMAC_KEY` are configured. Production rate limiting and end-to-end deployment tests remain outstanding. This is not production-ready authentication.
