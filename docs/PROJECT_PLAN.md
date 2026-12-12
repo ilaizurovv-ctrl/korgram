@@ -1,48 +1,107 @@
-# KorGram — initial project plan
+# KorGram — project roadmap
 
-## Product scope
+## Product direction
 
-KorGram is an independent messenger. It will use its own backend, API, data model, and client; it will not depend on Telegram or MTProto.
+KorGram is an independent messenger targeting feature parity with modern full-featured messengers, using its own backend, database schema, API, and client protocol. Telegram-like capabilities are a product reference only: KorGram will not use Telegram APIs, MTProto, Telegram servers, proprietary Telegram code, branding, or visual assets.
 
-The first client target is Windows x64. Development and repository maintenance may be performed from Android using browser-based tools.
+The first client is Windows x64 Desktop. The backend and API must remain platform-neutral so Android and other clients can be added later.
 
-## MVP phases
+## Current implementation
 
-1. **Foundation:** repository conventions, architecture decisions, API contract, database migrations, CI.
-2. **Backend core:** Go application, PostgreSQL, account registration, email verification, sessions, rate limits.
-3. **Desktop shell:** Tauri 2 + React + TypeScript, sign-in screens, secure local storage.
-4. **Messaging:** conversations, message history, WebSocket events, reconnect and cursor-based synchronization.
-5. **Media:** upload/download flow, object storage adapter, file validation and limits.
-6. **Security:** threat model, device management, security review, then a vetted E2EE library feasibility test.
-7. **Release preparation:** automated tests, backups, restore drills, monitoring, Windows packaging.
+- Go HTTP API with a health endpoint and graceful shutdown.
+- Development-only phone OTP request/verification using cryptographically generated codes.
+- PostgreSQL persistence for account records when DATABASE_URL is configured.
+- OTP challenges and sessions are currently process-local and are lost on restart.
+- CI runs Go tests.
 
-## Architecture direction
+Anything not listed above is planned, not implemented.
 
-Start as a modular monolith, not as many microservices. Keep modules separated so they can be extracted later if actual traffic requires it.
+## Delivery roadmap
 
-Proposed server modules: auth, users, devices, sessions, conversations, messages, media, events, presence, notifications, encryption, and admin.
+### Phase 0 — foundation and product contract
+- [x] Independent KorGram backend and API.
+- [x] Initial Go API and CI.
+- [x] Development phone OTP flow.
+- [x] PostgreSQL account persistence.
+- [ ] Feature parity checklist and API conventions.
+- [ ] Threat model and data lifecycle decisions.
 
-## Free-tier constraints
+### Phase 1 — identity and durable authentication
+- [ ] Persistent OTP challenges with expiry, attempt limits, and one-time use.
+- [ ] Persistent sessions with hashed bearer tokens, expiry, revocation, and device metadata.
+- [ ] Authentication middleware and GET /v1/me.
+- [ ] Profile fields: first/last name, display name, avatar metadata, unique KorGram ID.
+- [ ] Rate limits, resend cooldowns, abuse controls, and generic error responses.
+- [ ] Real SMS provider adapter (provider and cost to be decided; development OTP must remain local-only).
 
-Free hosting and database plans are for development and demos only. They may sleep, pause, impose storage/bandwidth limits, or change their terms. Do not promise production availability or capacity based on free tiers.
+### Phase 2 — Windows desktop foundation
+- [ ] Tauri 2 + React + TypeScript desktop shell.
+- [ ] Sign-in and profile setup flows.
+- [ ] Secure OS-backed local credential storage.
+- [ ] API client, error handling, reconnect strategy, and app update approach.
 
-SMS delivery may not be free. Keep phone-verification providers configurable; use a development-only OTP adapter until a legitimate provider is selected.
+### Phase 3 — core messaging
+- [ ] Contacts and user discovery with privacy controls.
+- [ ] One-to-one cloud chats.
+- [ ] Conversation list, message history, pagination, and sync cursors.
+- [ ] Send/edit/delete/reply/forward messages.
+- [ ] Delivery/read states, typing, presence, and online status controls.
+- [ ] Groups, roles, permissions, invite links, and moderation.
+- [ ] Channels, admins, subscribers, and posting permissions.
+- [ ] Search across chats and messages.
+- [ ] Realtime event transport and reconnect/resume behavior.
 
-## Initial load-test hypothesis
+### Phase 4 — media and expressive features
+- [ ] Photo, video, document, and audio upload/download.
+- [ ] Voice messages, playback metadata, thumbnails, and file limits.
+- [ ] Stickers, GIFs, emoji reactions, and custom emoji.
+- [ ] Drafts, pinned messages, saved messages, scheduled messages.
+- [ ] Folders, archive, mute, notification preferences, and chat themes.
 
-The earlier planning target of 1,000 concurrent sessions and 100 messages/second is only a test hypothesis, not a capacity guarantee. Define realistic workloads and benchmark before making capacity claims.
+### Phase 5 — privacy and secure communications
+- [ ] Block/report, last-seen and profile visibility controls.
+- [ ] Multi-device and session/device management.
+- [ ] Secret chats with a reviewed, established E2EE protocol/library.
+- [ ] Key verification, forward secrecy, device linking, and recovery design.
+- [ ] Disappearing messages and local data protection.
+- [ ] Security review and abuse/threat-model testing.
 
-## Security requirements
+### Phase 6 — calls and platform expansion
+- [ ] One-to-one voice/video calls.
+- [ ] Group calls and live streams, subject to infrastructure and cost review.
+- [ ] Android client.
+- [ ] Cross-platform notification delivery.
 
-- TLS for client-server traffic.
-- Argon2id password hashing.
-- Short-lived access credentials and revocable refresh sessions.
-- Rate limits and abuse protection for registration and OTP endpoints.
-- No secrets in Git.
-- No custom cryptographic algorithms.
-- E2EE must be separately specified and tested; the server must not receive plaintext for secret chats.
-- Plan multi-device key management and recovery explicitly.
+### Phase 7 — ecosystem and operations
+- [ ] Bot platform and scoped bot API.
+- [ ] Optional mini-app / integration platform.
+- [ ] Admin and moderation console.
+- [ ] Observability, backups, restore drills, migrations, and incident procedures.
+- [ ] Load, soak, security, and failure-recovery tests.
+- [ ] Windows release packaging and signing strategy.
 
-## Next implementation task
+## Architecture principles
 
-Agree on the API and PostgreSQL schema, then add the first Go backend health endpoint and migration tooling.
+- Start with a modular monolith; split services only when measured scale or team boundaries justify it.
+- Define a versioned KorGram protocol/API. Do not adopt MTProto.
+- PostgreSQL is the source of truth for identity, conversations, and message metadata.
+- Use explicit migrations; avoid silently creating production schema at application startup.
+- Keep media storage behind an interface so local disk and compatible object storage can be swapped.
+- Design realtime delivery for reconnects and cursor-based catch-up; do not rely on a socket as durable storage.
+- Secret chats must use a vetted cryptographic design. Do not invent cryptographic primitives.
+- Keep platform-specific concerns in clients/adapters, not in the core domain model.
+
+## Cost and capacity constraints
+
+- Prefer free, local development tools and self-hostable components.
+- Do not provision paid hosting, paid databases, SMS, or other billable services without explicit approval.
+- Free tiers are suitable only for development/demos and have limits.
+- A target of 10,000 registered users is a planning goal, not a current capacity claim. Establish workloads, then benchmark and size infrastructure before launch.
+
+## Definition of done for each milestone
+
+- Code is covered by focused unit/integration tests.
+- Database changes are migration-backed and safe for existing data.
+- API behavior and security assumptions are documented.
+- CI passes.
+- Operational limitations are stated honestly; planned work is not described as shipped.
