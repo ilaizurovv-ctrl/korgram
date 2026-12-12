@@ -153,9 +153,9 @@ func (s *Service) VerifyTelegramCode(attemptID, code string) (VerifyResult, erro
 }
 
 func (h *Handler) requestTelegramLogin(w http.ResponseWriter, r *http.Request) {
+	if h.botUsername == "" { http.Error(w, "Telegram sign-in is not configured", http.StatusServiceUnavailable); return }
 	attemptID, startToken, err := h.service.BeginTelegramLogin()
 	if err != nil { http.Error(w, "unable to start Telegram sign-in", http.StatusInternalServerError); return }
-	if h.botUsername == "" { http.Error(w, "Telegram sign-in is not configured", http.StatusServiceUnavailable); return }
 	botURL := "https://t.me/" + h.botUsername + "?start=" + startToken
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"attempt_id": attemptID, "bot_url": botURL, "expires_in": int(codeLifetime.Seconds()),
