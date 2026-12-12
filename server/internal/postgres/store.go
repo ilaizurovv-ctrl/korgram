@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ilaizurovv-ctrl/korgram/server/internal/auth"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
