@@ -16,7 +16,13 @@ android {
         versionName = "0.1.0"
     }
 
-    buildFeatures { compose = true }
+    val korGramApiBaseUrl = providers.gradleProperty("korgramApiBaseUrl").orElse("http://10.0.2.2:8080").get()
+    buildFeatures { compose = true; buildConfig = true }
+    defaultConfig { buildConfigField("String", "KORGRAM_API_BASE_URL", "\"${korGramApiBaseUrl}\"") }
+    buildTypes {
+        debug { manifestPlaceholders["usesCleartextTraffic"] = "true" }
+        release { manifestPlaceholders["usesCleartextTraffic"] = "false" }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -35,5 +41,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
