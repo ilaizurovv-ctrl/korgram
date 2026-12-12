@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ilaizurovv-ctrl/korgram/server/internal/auth"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -78,24 +79,13 @@ func (s *Store) GetSessionAccount(ctx context.Context, tokenHash string) (string
 	return accountID, nil
 }
 
-func (s *Store) GetProfile(ctx context.Context, accountID string) (structProfile, error) {
-	var p structProfile
+func (s *Store) GetProfile(ctx context.Context, accountID string) (auth.Profile, error) {
+	var p auth.Profile
 	err := s.pool.QueryRow(ctx, `
 		SELECT id::text, phone_e164, display_name, first_name, last_name, korgram_id, avatar_url, created_at
 		FROM accounts WHERE id = $1
 	`, accountID).Scan(&p.AccountID, &p.Phone, &p.DisplayName, &p.FirstName, &p.LastName, &p.KorGramID, &p.AvatarURL, &p.CreatedAt)
-	if err != nil { return structProfile{}, fmt.Errorf("get profile: %w", err) }
+	if err != nil { return auth.Profile{}, fmt.Errorf("get profile: %w", err) }
 	return p, nil
 }
 
-// structProfile mirrors auth.Profile without introducing a package dependency cycle.
-type structProfile struct {
-	AccountID string
-	Phone string
-	DisplayName string
-	FirstName string
-	LastName string
-	KorGramID string
-	AvatarURL string
-	CreatedAt time.Time
-}
