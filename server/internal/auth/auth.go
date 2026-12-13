@@ -59,6 +59,7 @@ type Profile struct {
 	FirstName string `json:"first_name"`
 	LastName string `json:"last_name"`
 	KorGramID string `json:"korgram_id"`
+	KorGramNumber string `json:"korgram_number"`
 	AvatarURL string `json:"avatar_url,omitempty"`
 	CreatedAt time.Time `json:"created_at,omitempty"`
 }
