@@ -1,115 +1,91 @@
-# KorGram — project roadmap
+# KorGram — independent messenger roadmap
 
 ## Product direction
 
-KorGram is an independent messenger targeting feature parity with modern full-featured messengers, using its own backend, database schema, API, and client protocol. Telegram-like capabilities are a product reference only. KorGram will not use MTProto, Telegram servers for messaging, proprietary Telegram code, branding, or visual assets. The Telegram Bot API is selected only for external account verification.
+KorGram is an independent messenger with Telegram-level breadth of product features, but its own brand, server, database, client protocol, user API and bot API. “Copy of Telegram” means feature and usability parity, not copying proprietary source code, branding/assets, or using Telegram infrastructure.
 
-The first and primary client is Android. The backend and API remain platform-neutral so other clients can be considered later.
+The KorGram backend does not use MTProto. Telegram Bot API is currently only an optional sign-in adapter; the messaging protocol and bot platform are first-party KorGram systems.
 
-## Current implementation
+## Current repository baseline
 
-- Go HTTP API with a health endpoint and graceful shutdown.
-- Telegram Bot API long polling, five-minute one-time login codes, Telegram-ID account linking, and Telegram-only login endpoints are implemented.
-- PostgreSQL-backed Telegram challenges, single-use verification, attempt counters, and stable HMAC key support are implemented.
-- PostgreSQL persistence for account records when DATABASE_URL is configured.
-- PostgreSQL-backed account records and bearer sessions with expiry; current-session logout/revocation is implemented.
-- OTP challenges remain process-local and are lost on restart.
-- CI runs Go tests.
+- Go HTTP backend and PostgreSQL persistence.
+- Telegram-bot sign-in adapter with one-time verification codes and persistent sessions when PostgreSQL is configured.
+- Initial direct-chat/message REST endpoints.
+- Android Kotlin + Jetpack Compose scaffold and initial API integration.
+- Existing CI for Go and Android.
+- Admin dashboard HTML prototype only; it is not connected to a secure admin API.
 
-Anything not listed above is planned, not implemented.
+These are foundations, not a finished messenger. Current messaging does not yet include realtime delivery, full group/channel management, media, reactions, calls, or the Bot API.
 
-## Delivery roadmap
+## Delivery sequence
 
-### Phase 0 — foundation and product contract
-- [x] Independent KorGram backend and API.
-- [x] Initial Go API and CI.
-- [x] Development phone OTP flow.
-- [x] PostgreSQL account persistence.
-- [ ] Feature parity checklist and API conventions.
-- [ ] Threat model and data lifecycle decisions.
+### 1. Core platform and API contracts
+- [x] Independent KorGram backend and protocol direction.
+- [x] Initial user API endpoints for auth, chats and text messages.
+- [x] Document current API and planned versioned event protocol.
+- [x] Specify first-party Bot API and credential/security model.
+- [ ] Add OpenAPI schema and contract tests.
+- [ ] Add explicit database migration runner; stop relying on production startup schema creation.
+- [ ] Add structured logs, request IDs, metrics, readiness and graceful operational checks.
 
-### Phase 1 — identity and durable authentication
-- [x] Select Telegram bot as the only initial sign-in provider; phone/SMS fallback is out of scope.
-- [x] Add migration design for optional phone numbers and provider-based account identities.
-- [x] Implement Telegram bot challenge creation, Bot API long polling, and one-time code verification.
-- [x] Move Telegram challenge state to PostgreSQL before public registration.
-- [x] Persistent sessions with hashed bearer tokens, expiry, and current-session logout/revocation (device metadata and multi-device management remain planned).
-- [x] Bearer authentication and GET /v1/me.
-- [x] Initial profile fields: first/last name, display name, avatar URL metadata, unique KorGram ID (profile editing remains planned).
-- [ ] Rate limits, resend cooldowns, abuse controls, and generic error responses.
-- [x] Android Telegram handoff, code entry, API client, and Android Keystore-backed session storage.
-- [ ] Remove or isolate the legacy phone OTP flow after Telegram sign-in is complete.
+### 2. First-party identity
+- [ ] Choose and implement KorGram-owned registration and verification (email, phone/SMS provider, passkeys, or a staged combination).
+- [ ] Create KorGram username/ID discovery and profile editing.
+- [ ] Add device records, refresh/rotation, multi-device sessions and revocation.
+- [ ] Add rate limits, resend cooldowns, anti-enumeration and abuse controls.
+- [ ] Keep Telegram sign-in only as an optional linked identity during transition; remove it only after first-party login works and account linking/migration is tested.
 
-### Phase 2 — Android client foundation
-- [x] Native Kotlin + Jetpack Compose application scaffold.
-- [x] Initial chat list, contacts, and settings navigation shell (demo content only).
-- [x] Initial Telegram sign-in flow connected to the KorGram API (profile setup remains planned).
-- [x] Secure Android Keystore-backed credential storage.
-- [ ] API client, error handling, reconnect strategy, and offline behavior.
-- [ ] Local persistence and notification foundation.
+### 3. Complete messaging core
+- [ ] Conversation membership and authorization model.
+- [ ] Message send/edit/delete/reply/forward/pin with idempotency.
+- [ ] Durable event outbox and WebSocket realtime delivery.
+- [ ] Reconnect/catch-up cursors, delivery/read receipts, typing and presence.
+- [ ] Search, drafts, archive, folders and saved messages.
+- [ ] Android chat screen, composer, message states, local cache and push notifications.
 
-### Phase 3 — core messaging
-- [ ] Contacts and user discovery with privacy controls.
-- [ ] One-to-one cloud chats.
-- [ ] Conversation list, message history, pagination, and sync cursors.
-- [ ] Send/edit/delete/reply/forward messages.
-- [ ] Delivery/read states, typing, presence, and online status controls.
-- [ ] Groups, roles, permissions, invite links, and moderation.
-- [ ] Channels, admins, subscribers, and posting permissions.
-- [ ] Search across chats and messages.
-- [ ] Realtime event transport and reconnect/resume behavior.
+### 4. Groups and channels
+- [ ] Group creation, invites, roles, permissions, moderation and topics.
+- [ ] Channel creation, subscribers, publishing rights and discovery.
+- [ ] Blocking, reporting, spam controls and audit trails.
 
-### Phase 4 — media and expressive features
-- [ ] Photo, video, document, and audio upload/download.
-- [ ] Voice messages, playback metadata, thumbnails, and file limits.
-- [ ] Stickers, GIFs, emoji reactions, and custom emoji.
-- [ ] Drafts, pinned messages, saved messages, scheduled messages.
-- [ ] Folders, archive, mute, notification preferences, and chat themes.
+### 5. Media and expressive features
+- [ ] Secure object storage abstraction and upload/download authorization.
+- [ ] Photo, video, document, audio and voice messages.
+- [ ] Thumbnails, media galleries, reactions, stickers, GIFs and custom emoji.
+- [ ] Polls, scheduled messages and disappearing messages.
 
-### Phase 5 — privacy and secure communications
-- [ ] Block/report, last-seen and profile visibility controls.
-- [ ] Multi-device and session/device management.
-- [ ] Secret chats with a reviewed, established E2EE protocol/library.
-- [ ] Key verification, forward secrecy, device linking, and recovery design.
-- [ ] Disappearing messages and local data protection.
-- [ ] Security review and abuse/threat-model testing.
+### 6. Bot platform
+- [ ] Bot identity and ownership model.
+- [ ] Hashed/revocable bot tokens with scopes.
+- [ ] First-party Bot API endpoints and documentation.
+- [ ] Webhooks with signatures, retries, deduplication and SSRF protections.
+- [ ] Bot commands, buttons and moderation controls.
 
-### Phase 6 — calls and platform expansion
-- [ ] One-to-one voice/video calls.
-- [ ] Group calls and live streams, subject to infrastructure and cost review.
-- [x] Android client project scaffold; functional messaging client remains planned.
-- [ ] Cross-platform notification delivery.
+### 7. Privacy, security and calls
+- [ ] Threat model and external security review.
+- [ ] Privacy controls, block/report, data export and account deletion.
+- [ ] Secret chats only with a reviewed, established E2EE protocol; never invent cryptographic primitives.
+- [ ] One-to-one voice/video calls, then group calls using suitable media infrastructure.
 
-### Phase 7 — ecosystem and operations
-- [ ] Bot platform and scoped bot API.
-- [ ] Optional mini-app / integration platform.
-- [ ] Admin and moderation console.
-- [ ] Observability, backups, restore drills, migrations, and incident procedures.
-- [ ] Load, soak, security, and failure-recovery tests.
-- [ ] Android release packaging, signing, Play distribution, and update strategy.
+### 8. Admin and production
+- [ ] Secure admin identity, roles, MFA, audit log and session revocation.
+- [ ] Connect dashboard to real admin APIs; current HTML is a prototype only.
+- [ ] Backups and tested restores, monitoring, alerts and incident playbooks.
+- [ ] Load/soak tests and capacity planning before setting public user targets.
+- [ ] Production deployment, TLS, domain, privacy policy and app release process.
 
-## Architecture principles
+## Architecture rules
 
-- Start with a modular monolith; split services only when measured scale or team boundaries justify it.
-- Define a versioned KorGram protocol/API. Do not adopt MTProto.
-- PostgreSQL is the source of truth for identity, conversations, and message metadata.
-- Use explicit migrations; avoid silently creating production schema at application startup.
-- Keep media storage behind an interface so local disk and compatible object storage can be swapped.
-- Design realtime delivery for reconnects and cursor-based catch-up; do not rely on a socket as durable storage.
-- Secret chats must use a vetted cryptographic design. Do not invent cryptographic primitives.
-- Keep platform-specific concerns in clients/adapters, not in the core domain model.
+- Begin as a modular Go monolith; split services only when real scale/team needs justify it.
+- PostgreSQL is the source of truth for accounts, conversations, memberships and message metadata.
+- Use durable outbox/events for realtime fan-out; WebSocket is transport, not storage.
+- Keep media storage behind an interface (S3-compatible object storage can be self-hosted).
+- Version public user and bot APIs independently.
+- Bot credentials and human sessions are separate credential classes with different scopes and rate limits.
+- Never expose admin APIs to ordinary user/bot tokens.
+- Use explicit, reversible database migrations.
+- Do not provision paid hosting, SMS, or databases without explicit approval.
 
-## Cost and capacity constraints
+## Definition of done
 
-- Prefer free, local development tools and self-hostable components.
-- Do not provision paid hosting, paid databases, SMS, or other billable services without explicit approval.
-- Free tiers are suitable only for development/demos and have limits.
-- A target of 10,000 registered users is a planning goal, not a current capacity claim. Establish workloads, then benchmark and size infrastructure before launch.
-
-## Definition of done for each milestone
-
-- Code is covered by focused unit/integration tests.
-- Database changes are migration-backed and safe for existing data.
-- API behavior and security assumptions are documented.
-- CI passes.
-- Operational limitations are stated honestly; planned work is not described as shipped.
+Every milestone requires tests, documented API behavior, migration safety, authorization tests, passing CI and an honest list of limitations. A design document or UI prototype is not counted as an implemented feature.
