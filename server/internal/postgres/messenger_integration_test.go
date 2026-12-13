@@ -42,7 +42,17 @@ func TestDirectChatPersistenceAndMembership(t *testing.T) {
 
     chats, err := store.ListChats(ctx, secondID)
     if err != nil { t.Fatalf("list chats: %v", err) }
-    if len(chats) != 1 || chats[0].UnreadCount != 1 { t.Fatalf("unexpected chat list: %+v", chats) }
+    if len(chats) != 2 { t.Fatalf("expected direct chat and automatic community chat, got: %+v", chats) }
+    var foundDirect, foundCommunity bool
+    var communityID string
+    for _, item := range chats {
+        if item.ID == chat.ID && item.Type == "direct" && item.UnreadCount == 1 { foundDirect = true }
+        if item.Type == "group" && item.Title == "chat" { foundCommunity = true; communityID = item.ID }
+    }
+    if !foundDirect || !foundCommunity { t.Fatalf("missing direct/community chat: %+v", chats) }
+    welcome, err := store.ListMessages(ctx, secondID, communityID, 0, 50)
+    if err != nil { t.Fatalf("load welcome message: %v", err) }
+    if len(welcome) != 1 || welcome[0].Body == "" { t.Fatalf("expected KorGram welcome message: %+v", welcome) }
 
     if _, err := store.ListMessages(ctx, outsiderID, chat.ID, 0, 50); err == nil {
         t.Fatal("non-participant must not read conversation history")
