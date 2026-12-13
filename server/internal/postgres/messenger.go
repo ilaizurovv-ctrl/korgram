@@ -14,28 +14,51 @@ func (s *Store) EnsureWelcomeChat(ctx context.Context, accountID string) error {
 	if err != nil { return err }
 	defer tx.Rollback(ctx)
 
-	var systemID, chatID string
+	var systemID, communityID, welcomeChatID string
 	if err := tx.QueryRow(ctx, `SELECT id::text FROM accounts WHERE korgram_id = 'KORGRAM'`).Scan(&systemID); err != nil {
 		return fmt.Errorf("find KorGram system account: %w", err)
 	}
+
+	// Join the shared public room named "chat".
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO conversations (conversation_type, direct_key, title, created_by)
 		VALUES ('group', 'system:chat', 'chat', $1::uuid)
 		ON CONFLICT (direct_key) DO UPDATE SET title = EXCLUDED.title
 		RETURNING id::text
-	`, systemID).Scan(&chatID); err != nil {
+	`, systemID).Scan(&communityID); err != nil {
 		return fmt.Errorf("ensure community chat: %w", err)
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO conversation_participants (conversation_id, account_id)
-		VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, chatID, accountID)
-	if err != nil { return fmt.Errorf("join community chat: %w", err) }
-	if tag.RowsAffected() == 1 {
-		_, err = tx.Exec(ctx, `
-			INSERT INTO messages (conversation_id, sender_account_id, client_message_id, body)
-			VALUES ($1::uuid, $2::uuid, gen_random_uuid(), $3)
-		`, chatID, systemID, "Добро пожаловать в KorGram! Вы автоматически добавлены в общий чат chat. Здесь можно общаться с другими пользователями.")
-		if err != nil { return fmt.Errorf("create welcome message: %w", err) }
+	if _, err := tx.Exec(ctx, `INSERT INTO conversation_participants (conversation_id, account_id)
+		VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, communityID, accountID); err != nil {
+		return fmt.Errorf("join community chat: %w", err)
 	}
+
+	// Create a private KorGram service conversation and deliver one durable
+	// welcome message. The deterministic client ID makes this safe on every login.
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO conversations (conversation_type, direct_key, created_by)
+		VALUES ('direct',
+			LEAST($1::uuid, $2::uuid)::text || ':' || GREATEST($1::uuid, $2::uuid)::text,
+			$1::uuid)
+		ON CONFLICT (direct_key) DO UPDATE SET direct_key = EXCLUDED.direct_key
+		RETURNING id::text
+	`, systemID, accountID).Scan(&welcomeChatID); err != nil {
+		return fmt.Errorf("ensure KorGram welcome conversation: %w", err)
+	}
+	for _, participantID := range []string{systemID, accountID} {
+		if _, err := tx.Exec(ctx, `INSERT INTO conversation_participants (conversation_id, account_id)
+			VALUES ($1::uuid, $2::uuid) ON CONFLICT DO NOTHING`, welcomeChatID, participantID); err != nil {
+			return fmt.Errorf("add KorGram welcome conversation participant: %w", err)
+		}
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO messages (conversation_id, sender_account_id, client_message_id, body)
+		VALUES ($1::uuid, $2::uuid, md5('korgram-welcome:' || $3)::uuid, $4)
+		ON CONFLICT (sender_account_id, client_message_id) DO NOTHING
+	`, welcomeChatID, systemID, accountID,
+		"Добро пожаловать в KorGram! Ваш аккаунт создан. Мы автоматически добавили вас в общий чат chat — там можно общаться с другими пользователями.")
+	if err != nil { return fmt.Errorf("send KorGram welcome message: %w", err) }
+
 	return tx.Commit(ctx)
 }
 
