@@ -20,7 +20,9 @@ type Store interface {
 }
 type Chat struct {
     ID string `json:"id"`
-    PeerAccountID string `json:"peer_account_id"`
+    Type string `json:"type"`
+    Title string `json:"title,omitempty"`
+    PeerAccountID string `json:"peer_account_id,omitempty"`
     PeerDisplayName string `json:"peer_display_name"`
     PeerKorGramID string `json:"peer_korgram_id"`
     LastMessage string `json:"last_message,omitempty"`
