@@ -178,6 +178,7 @@ func (s *Store) CreateOrGetTelegramAccount(ctx context.Context, telegramUserID s
 	err = tx.QueryRow(ctx, `SELECT account_id::text FROM account_identities WHERE provider = 'telegram' AND provider_user_id = $1`, telegramUserID).Scan(&accountID)
 	if err == nil {
 		if err := tx.Commit(ctx); err != nil { return "", false, fmt.Errorf("commit Telegram identity lookup: %w", err) }
+		if err := s.EnsureWelcomeChat(ctx, accountID); err != nil { return "", false, fmt.Errorf("join KorGram community chat: %w", err) }
 		return accountID, false, nil
 	}
 	if err != pgx.ErrNoRows { return "", false, fmt.Errorf("find Telegram identity: %w", err) }
@@ -187,6 +188,7 @@ func (s *Store) CreateOrGetTelegramAccount(ctx context.Context, telegramUserID s
 	_, err = tx.Exec(ctx, `INSERT INTO account_identities (account_id, provider, provider_user_id) VALUES ($1, 'telegram', $2)`, accountID, telegramUserID)
 	if err != nil { return "", false, fmt.Errorf("link Telegram identity: %w", err) }
 	if err := tx.Commit(ctx); err != nil { return "", false, fmt.Errorf("commit Telegram account: %w", err) }
+	if err := s.EnsureWelcomeChat(ctx, accountID); err != nil { return "", false, fmt.Errorf("join KorGram community chat: %w", err) }
 	return accountID, true, nil
 }
 
