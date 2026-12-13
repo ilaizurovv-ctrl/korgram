@@ -67,12 +67,17 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 		`CREATE INDEX IF NOT EXISTS telegram_login_challenges_expires_at_idx ON telegram_login_challenges (expires_at)`,
 		`CREATE TABLE IF NOT EXISTS conversations (
 			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-			conversation_type TEXT NOT NULL DEFAULT 'direct' CHECK (conversation_type = 'direct'),
+			conversation_type TEXT NOT NULL DEFAULT 'direct',
 			direct_key TEXT NOT NULL UNIQUE,
+			title TEXT NOT NULL DEFAULT '',
 			created_by UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
+		`ALTER TABLE conversations ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_conversation_type_check`,
+		`ALTER TABLE conversations ADD CONSTRAINT conversations_conversation_type_check CHECK (conversation_type IN ('direct', 'group'))`,
+		`INSERT INTO accounts (phone_e164, display_name, korgram_id) VALUES (NULL, 'KorGram', 'KORGRAM') ON CONFLICT (korgram_id) DO NOTHING`,
 		`CREATE TABLE IF NOT EXISTS conversation_participants (
 			conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
 			account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
