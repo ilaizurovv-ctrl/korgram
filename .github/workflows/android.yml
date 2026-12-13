@@ -23,6 +23,7 @@ on:
 
 jobs:
   build:
+    name: Build KorGram prototype
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,10 +43,36 @@ jobs:
           gradle-version: '8.9'
       - name: Build current KorGram Android prototype
         run: gradle assembleDebug
-      - name: Upload installable APK
+      - name: Upload installable prototype APK
         uses: actions/upload-artifact@v4
         with:
-          name: korgram-android-debug
+          name: korgram-compose-prototype-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  upstream-build:
+    name: Compile pinned Android 13.4.6 source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK and native toolchain
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Verify pinned upstream revision and nested source
+        run: |
+          test "$(git -C android/telegram-upstream rev-parse HEAD)" = "4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7"
+          test -s android/telegram-upstream/LICENSE
+          test -f android/telegram-upstream/gradlew
+          test -d android/telegram-upstream/TMessagesProj_Modules/media
+          test -d android/telegram-upstream/TMessagesProj_Modules/webrtc
+      - name: Compile upstream Android application (integration check only)
+        working-directory: android/telegram-upstream
+        run: ./gradlew --no-daemon :TMessagesProj_App:assembleAfatDebug
