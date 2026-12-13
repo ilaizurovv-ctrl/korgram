@@ -42,28 +42,26 @@ func TestDirectChatPersistenceAndMembership(t *testing.T) {
 
     chats, err := store.ListChats(ctx, secondID)
     if err != nil { t.Fatalf("list chats: %v", err) }
-    if len(chats) != 2 { t.Fatalf("expected direct chat and automatic community chat, got: %+v", chats) }
-    var foundDirect, foundCommunity bool
-    var communityID string
+    if len(chats) != 3 { t.Fatalf("expected direct chat, private KorGram chat, and automatic community chat, got: %+v", chats) }
+    var foundDirect, foundCommunity, foundKorGram bool
+    var welcomeChatID string
     for _, item := range chats {
         if item.ID == chat.ID && item.Type == "direct" && item.UnreadCount == 1 { foundDirect = true }
-        if item.Type == "group" && item.Title == "chat" { foundCommunity = true; communityID = item.ID }
+        if item.Type == "group" && item.Title == "chat" { foundCommunity = true }
+        if item.Type == "direct" && item.PeerKorGramID == "KORGRAM" { foundKorGram = true; welcomeChatID = item.ID }
     }
-    if !foundDirect || !foundCommunity { t.Fatalf("missing direct/community chat: %+v", chats) }
-    welcome, err := store.ListMessages(ctx, secondID, communityID, 0, 50)
-    if err != nil { t.Fatalf("load welcome message: %v", err) }
-    if len(welcome) != 3 { t.Fatalf("expected one KorGram welcome message for each of the three newly registered accounts, got: %+v", welcome) }
-    for _, message := range welcome {
-        if message.Body != "Добро пожаловать в KorGram! Вы автоматически добавлены в общий чат chat. Здесь можно общаться с другими пользователями." {
-            t.Fatalf("unexpected KorGram welcome message: %+v", message)
-        }
+    if !foundDirect || !foundCommunity || !foundKorGram { t.Fatalf("missing expected direct/community/KorGram chat: %+v", chats) }
+    welcome, err := store.ListMessages(ctx, secondID, welcomeChatID, 0, 50)
+    if err != nil { t.Fatalf("load private KorGram welcome message: %v", err) }
+    if len(welcome) != 1 || welcome[0].SenderAccountID == secondID || welcome[0].Body != "Добро пожаловать в KorGram! Ваш аккаунт создан. Мы автоматически добавили вас в общий чат chat — там можно общаться с другими пользователями." {
+        t.Fatalf("expected one private welcome message from KorGram: %+v", welcome)
     }
     if _, _, err := store.CreateOrGetTelegramAccount(ctx, "korgram-integration-user-b"); err != nil {
         t.Fatalf("repeat login for existing account: %v", err)
     }
-    welcomeAgain, err := store.ListMessages(ctx, secondID, communityID, 0, 50)
+    welcomeAgain, err := store.ListMessages(ctx, secondID, welcomeChatID, 0, 50)
     if err != nil { t.Fatalf("reload welcome history: %v", err) }
-    if len(welcomeAgain) != 3 { t.Fatalf("repeat login must not duplicate welcome message: %+v", welcomeAgain) }
+    if len(welcomeAgain) != 1 { t.Fatalf("repeat login must not duplicate welcome message: %+v", welcomeAgain) }
 
     if _, err := store.ListMessages(ctx, outsiderID, chat.ID, 0, 50); err == nil {
         t.Fatal("non-participant must not read conversation history")
