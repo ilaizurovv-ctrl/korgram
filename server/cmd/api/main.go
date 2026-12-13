@@ -13,6 +13,7 @@ import (
 
 	"github.com/ilaizurovv-ctrl/korgram/server/internal/auth"
 	"github.com/ilaizurovv-ctrl/korgram/server/internal/health"
+	"github.com/ilaizurovv-ctrl/korgram/server/internal/messenger"
 	"github.com/ilaizurovv-ctrl/korgram/server/internal/postgres"
 	"github.com/ilaizurovv-ctrl/korgram/server/internal/telegrambot"
 )
@@ -59,6 +60,7 @@ func main() {
 		if err != nil { log.Fatalf("initialize authentication: %v", err) }
 
 		mux.Handle("/v1/", auth.NewHandler(service, botUsername))
+		if store != nil { mux.Handle("/v1/chats", messenger.NewHandler(service, store)); mux.Handle("/v1/chats/", messenger.NewHandler(service, store)) }
 		if botToken != "" {
 			bot = telegrambot.New(botToken, service)
 			if store == nil {

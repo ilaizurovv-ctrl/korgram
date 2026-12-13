@@ -65,6 +65,39 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
 		`CREATE INDEX IF NOT EXISTS telegram_login_challenges_expires_at_idx ON telegram_login_challenges (expires_at)`,
+		`CREATE TABLE IF NOT EXISTS conversations (
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			conversation_type TEXT NOT NULL DEFAULT 'direct',
+			direct_key TEXT NOT NULL UNIQUE,
+			title TEXT NOT NULL DEFAULT '',
+			created_by UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`ALTER TABLE conversations ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_conversation_type_check`,
+		`ALTER TABLE conversations ADD CONSTRAINT conversations_conversation_type_check CHECK (conversation_type IN ('direct', 'group'))`,
+		`INSERT INTO accounts (phone_e164, display_name, korgram_id) VALUES (NULL, 'KorGram', 'KORGRAM') ON CONFLICT (korgram_id) DO NOTHING`,
+		`CREATE TABLE IF NOT EXISTS conversation_participants (
+			conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+			account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			last_read_message_id BIGINT,
+			PRIMARY KEY (conversation_id, account_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS conversation_participants_account_idx ON conversation_participants (account_id, conversation_id)`,
+		`CREATE TABLE IF NOT EXISTS messages (
+			id BIGSERIAL PRIMARY KEY,
+			conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+			sender_account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+			client_message_id UUID NOT NULL,
+			body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 4096),
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			edited_at TIMESTAMPTZ,
+			deleted_at TIMESTAMPTZ,
+			UNIQUE (sender_account_id, client_message_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS messages_conversation_id_id_idx ON messages (conversation_id, id DESC)`,
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -145,15 +178,17 @@ func (s *Store) CreateOrGetTelegramAccount(ctx context.Context, telegramUserID s
 	err = tx.QueryRow(ctx, `SELECT account_id::text FROM account_identities WHERE provider = 'telegram' AND provider_user_id = $1`, telegramUserID).Scan(&accountID)
 	if err == nil {
 		if err := tx.Commit(ctx); err != nil { return "", false, fmt.Errorf("commit Telegram identity lookup: %w", err) }
+		if err := s.EnsureWelcomeChat(ctx, accountID); err != nil { return "", false, fmt.Errorf("join KorGram community chat: %w", err) }
 		return accountID, false, nil
 	}
 	if err != pgx.ErrNoRows { return "", false, fmt.Errorf("find Telegram identity: %w", err) }
 
-	err = tx.QueryRow(ctx, `INSERT INTO accounts (phone_e164) VALUES (NULL) RETURNING id::text`).Scan(&accountID)
+	err = tx.QueryRow(ctx, `INSERT INTO accounts (phone_e164, korgram_id) VALUES (NULL, 'KG' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))) RETURNING id::text`).Scan(&accountID)
 	if err != nil { return "", false, fmt.Errorf("create Telegram account: %w", err) }
 	_, err = tx.Exec(ctx, `INSERT INTO account_identities (account_id, provider, provider_user_id) VALUES ($1, 'telegram', $2)`, accountID, telegramUserID)
 	if err != nil { return "", false, fmt.Errorf("link Telegram identity: %w", err) }
 	if err := tx.Commit(ctx); err != nil { return "", false, fmt.Errorf("commit Telegram account: %w", err) }
+	if err := s.EnsureWelcomeChat(ctx, accountID); err != nil { return "", false, fmt.Errorf("join KorGram community chat: %w", err) }
 	return accountID, true, nil
 }
 
