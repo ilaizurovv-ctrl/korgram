@@ -177,7 +177,7 @@ func (s *Store) CreateOrGetTelegramAccount(ctx context.Context, telegramUserID s
 	}
 	if err != pgx.ErrNoRows { return "", false, fmt.Errorf("find Telegram identity: %w", err) }
 
-	err = tx.QueryRow(ctx, `INSERT INTO accounts (phone_e164) VALUES (NULL) RETURNING id::text`).Scan(&accountID)
+	err = tx.QueryRow(ctx, `INSERT INTO accounts (phone_e164, korgram_id) VALUES (NULL, 'KG' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10))) RETURNING id::text`).Scan(&accountID)
 	if err != nil { return "", false, fmt.Errorf("create Telegram account: %w", err) }
 	_, err = tx.Exec(ctx, `INSERT INTO account_identities (account_id, provider, provider_user_id) VALUES ($1, 'telegram', $2)`, accountID, telegramUserID)
 	if err != nil { return "", false, fmt.Errorf("link Telegram identity: %w", err) }
