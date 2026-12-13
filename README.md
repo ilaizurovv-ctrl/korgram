@@ -1,12 +1,12 @@
 # KorGram
 
-An independent messaging platform, built from scratch. KorGram is does not use Telegram, MTProto, or Telegram's infrastructure for messaging. Telegram Bot API is planned only as an external account-verification provider.
+An independent messaging platform built from scratch. KorGram uses its own backend, database, messaging protocol, and clients. Telegram is not used to deliver KorGram messages; the Telegram Bot API is used only as the initial external account-verification provider.
 
 ## Project status
 
-**Stage:** backend foundation + first Android UI scaffold.
+**Stage:** backend foundation and early Android client.
 
-The repository contains an early Go API and a native Android application shell. It is not yet a usable messenger; the Android screens currently show demo content.
+Telegram-only sign-in is implemented in the current development branch, with Go and Android CI passing. The Android app is not yet a usable messenger: the signed-in chat list still contains demo content, and real conversations and messaging APIs are planned.
 
 ## Initial goals
 
@@ -15,7 +15,7 @@ The repository contains an early Go API and a native Android application shell. 
 - PostgreSQL for persistent server data.
 - WebSocket transport for real-time events.
 - Cloud chats and a separately designed end-to-end encrypted (E2EE) 1:1 chat mode.
-- Telegram-only account verification through a KorGram-owned bot; KorGram accounts and sessions remain on KorGram infrastructure.
+- Telegram-only account verification through a KorGram-owned bot; no phone number or SMS fallback.
 - Start with free development tiers; expect limits, sleeping services, and possible pauses.
 
 ## Planned technology
@@ -41,17 +41,19 @@ korgram/
 └── scripts/
 ```
 
-## Authentication direction
+## Authentication
 
-Initial sign-up and sign-in will use a Telegram bot. A phone number and SMS are not required. Telegram is used only to verify the external identity; chats, accounts, sessions, storage, and the KorGram protocol are independent. See [Telegram sign-in design](docs/TELEGRAM_AUTH_DESIGN.md). The bot flow is planned and is not yet implemented.
+The Android app starts sign-in by opening the KorGram bot in Telegram. The bot verifies the Telegram account and returns a short-lived, one-time code. KorGram then creates its own account and session. A phone number is not requested. Telegram is an external identity check only; chats, accounts, sessions, storage, and the KorGram protocol remain on KorGram infrastructure.
+
+The implementation is in the open pull request [#3](https://github.com/ilaizurovv-ctrl/korgram/pull/3) and is not yet merged into `main`. See [Telegram sign-in design](docs/TELEGRAM_AUTH_DESIGN.md).
 
 ## Security notes
 
 - Never commit passwords, API keys, database URLs, private keys, OTPs, or `.env` files.
 - Use TLS for network connections.
-- Store passwords using Argon2id.
 - Do not implement cryptographic primitives from scratch.
 - Cloud-chat encryption at rest is not E2EE. Secret chats must be designed so the server receives ciphertext only.
+- Public registration must wait for rate limiting, abuse controls, HTTPS deployment, and end-to-end security testing.
 
 ## Development
 
