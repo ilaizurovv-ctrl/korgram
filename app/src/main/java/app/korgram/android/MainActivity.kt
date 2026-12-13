@@ -154,6 +154,7 @@ private fun TelegramLoginScreen(apiBaseUrl: String, onSignedIn: (String) -> Unit
 
 @Composable
 private fun MessengerHome(apiBaseUrl: String, sessionToken: String) {
+    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedChat by remember { mutableStateOf<ChatSummary?>(null) }
     var chats by remember { mutableStateOf<List<ChatSummary>>(emptyList()) }
@@ -200,7 +201,7 @@ private fun MessengerHome(apiBaseUrl: String, sessionToken: String) {
                 loading = loading,
                 error = loadError,
                 modifier = Modifier.padding(padding),
-                onRetry = { kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { refreshChats() } },
+                onRetry = { scope.launch { refreshChats() } },
                 onChatClick = { selectedChat = it }
             )
             1 -> PlaceholderPage("Контакты", "Здесь появятся контакты KorGram.", Modifier.padding(padding))
