@@ -84,3 +84,10 @@ jobs:
       - name: Compile upstream Android application (integration check only)
         working-directory: android/telegram-upstream
         run: ./gradlew --no-daemon :TMessagesProj_App:assembleAfatDebug
+      - name: Upload upstream integration APK (not yet KorGram-branded)
+        uses: actions/upload-artifact@v4
+        with:
+          name: korgram-android-13.4.6-upstream-debug
+          path: android/telegram-upstream/TMessagesProj_App/build/outputs/apk/afat/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
