@@ -3,11 +3,13 @@ name: Android
 on:
   workflow_dispatch:
   push:
-    branches: [main, release/korgram-full-messenger]
+    branches: [main, release/korgram-full-messenger, feature/korgram-android-telegram-13-4-6]
     paths:
       - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
+      - ".gitmodules"
+      - "android/telegram-upstream"
       - ".github/workflows/android.yml"
   pull_request:
     branches: [main]
@@ -15,6 +17,8 @@ on:
       - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
+      - ".gitmodules"
+      - "android/telegram-upstream"
       - ".github/workflows/android.yml"
 
 jobs:
@@ -22,6 +26,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify pinned Telegram Android source and license
+        run: |
+          test "$(git -C android/telegram-upstream rev-parse HEAD)" = "4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7"
+          test -s android/telegram-upstream/LICENSE
+          grep -q "GNU GENERAL PUBLIC LICENSE" android/telegram-upstream/LICENSE
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,7 +40,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build Android debug APK
+      - name: Build current KorGram Android prototype
         run: gradle assembleDebug
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
