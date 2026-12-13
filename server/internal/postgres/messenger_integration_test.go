@@ -52,7 +52,18 @@ func TestDirectChatPersistenceAndMembership(t *testing.T) {
     if !foundDirect || !foundCommunity { t.Fatalf("missing direct/community chat: %+v", chats) }
     welcome, err := store.ListMessages(ctx, secondID, communityID, 0, 50)
     if err != nil { t.Fatalf("load welcome message: %v", err) }
-    if len(welcome) != 1 || welcome[0].Body == "" { t.Fatalf("expected KorGram welcome message: %+v", welcome) }
+    if len(welcome) != 3 { t.Fatalf("expected one KorGram welcome message for each of the three newly registered accounts, got: %+v", welcome) }
+    for _, message := range welcome {
+        if message.Body != "Добро пожаловать в KorGram! Вы автоматически добавлены в общий чат chat. Здесь можно общаться с другими пользователями." {
+            t.Fatalf("unexpected KorGram welcome message: %+v", message)
+        }
+    }
+    if _, _, err := store.CreateOrGetTelegramAccount(ctx, "korgram-integration-user-b"); err != nil {
+        t.Fatalf("repeat login for existing account: %v", err)
+    }
+    welcomeAgain, err := store.ListMessages(ctx, secondID, communityID, 0, 50)
+    if err != nil { t.Fatalf("reload welcome history: %v", err) }
+    if len(welcomeAgain) != 3 { t.Fatalf("repeat login must not duplicate welcome message: %+v", welcomeAgain) }
 
     if _, err := store.ListMessages(ctx, outsiderID, chat.ID, 0, 50); err == nil {
         t.Fatal("non-participant must not read conversation history")
