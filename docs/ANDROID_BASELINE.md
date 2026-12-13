@@ -7,7 +7,7 @@
 - Target upstream release: 13.4.6 (build 7421)
 - License: GNU GPL version 2.0; see upstream `LICENSE`.
 
-This is a selected source baseline, not a claim that the source has already been imported, rebranded, or connected to KorGram services.
+The exact upstream revision is now pinned as a Git submodule at `android/telegram-upstream`. CI checks out the submodule recursively and verifies the pinned commit and GPL license. This does not yet mean the upstream app is rebranded, builds as KorGram, or is connected to KorGram services.
 
 ## License and redistribution
 
@@ -32,7 +32,7 @@ Do not reuse upstream dummy signing keys, Firebase configuration, application ID
 
 ## Migration stages
 
-- [ ] Import pinned source with submodules and license notices.
+- [x] Pin upstream source as a Git submodule and enable recursive checkout in CI.\n- [ ] Integrate the upstream Android project and all required nested submodules into a reproducible build.
 - [ ] Establish reproducible debug build in GitHub Actions.
 - [ ] Rebrand package metadata and visual identity.
 - [ ] Add KorGram networking module and account/session storage.
