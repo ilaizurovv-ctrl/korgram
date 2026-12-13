@@ -46,6 +46,13 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 		`ALTER TABLE accounts ALTER COLUMN korgram_id SET NOT NULL`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS accounts_korgram_id_idx ON accounts (korgram_id)`,
 		`CREATE INDEX IF NOT EXISTS accounts_created_at_idx ON accounts (created_at)`,
+		`CREATE SEQUENCE IF NOT EXISTS korgram_number_seq START WITH 1000000000 INCREMENT BY 1 MINVALUE 1000000000 MAXVALUE 9999999999 NO CYCLE`,
+		`ALTER TABLE accounts ADD COLUMN IF NOT EXISTS korgram_number VARCHAR(10)`,
+		`ALTER TABLE accounts ALTER COLUMN korgram_number SET DEFAULT nextval('korgram_number_seq')::text`,
+		`UPDATE accounts SET korgram_number = '0000000000' WHERE korgram_id = 'KORGRAM' AND korgram_number IS NULL`,
+		`UPDATE accounts SET korgram_number = nextval('korgram_number_seq')::text WHERE korgram_number IS NULL`,
+		`ALTER TABLE accounts ALTER COLUMN korgram_number SET NOT NULL`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS accounts_korgram_number_uidx ON accounts (korgram_number)`,
 		`CREATE TABLE IF NOT EXISTS auth_sessions (
 			token_hash CHAR(64) PRIMARY KEY,
 			account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -77,7 +84,7 @@ func Open(ctx context.Context, databaseURL string) (*Store, error) {
 		`ALTER TABLE conversations ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_conversation_type_check`,
 		`ALTER TABLE conversations ADD CONSTRAINT conversations_conversation_type_check CHECK (conversation_type IN ('direct', 'group'))`,
-		`INSERT INTO accounts (phone_e164, display_name, korgram_id) VALUES (NULL, 'KorGram', 'KORGRAM') ON CONFLICT (korgram_id) DO NOTHING`,
+		`INSERT INTO accounts (phone_e164, display_name, korgram_id, korgram_number) VALUES (NULL, 'KorGram', 'KORGRAM', '0000000000') ON CONFLICT (korgram_id) DO NOTHING`,
 		`CREATE TABLE IF NOT EXISTS conversation_participants (
 			conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
 			account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -220,9 +227,9 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 func (s *Store) GetProfile(ctx context.Context, accountID string) (auth.Profile, error) {
 	var p auth.Profile
 	err := s.pool.QueryRow(ctx, `
-		SELECT id::text, COALESCE(phone_e164, ''), display_name, first_name, last_name, korgram_id, avatar_url, created_at
+		SELECT id::text, COALESCE(phone_e164, ''), display_name, first_name, last_name, korgram_id, korgram_number, avatar_url, created_at
 		FROM accounts WHERE id = $1
-	`, accountID).Scan(&p.AccountID, &p.Phone, &p.DisplayName, &p.FirstName, &p.LastName, &p.KorGramID, &p.AvatarURL, &p.CreatedAt)
+	`, accountID).Scan(&p.AccountID, &p.Phone, &p.DisplayName, &p.FirstName, &p.LastName, &p.KorGramID, &p.KorGramNumber, &p.AvatarURL, &p.CreatedAt)
 	if err != nil { return auth.Profile{}, fmt.Errorf("get profile: %w", err) }
 	return p, nil
 }
