@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -142,5 +143,125 @@ func TestLogoutRevokesPersistentSession(t *testing.T) {
 	if err := service.Logout(context.Background(), login.Session); err != nil { t.Fatal(err) }
 	if _, err := service.Authenticate(context.Background(), login.Session); err == nil {
 		t.Fatal("persistent session must be rejected after logout")
+	}
+}
+
+func TestTelegramLoginBindsNumericIdentityAndConsumesCode(t *testing.T) {
+	service, err := NewMemoryService(nil)
+	if err != nil { t.Fatal(err) }
+	attemptID, startToken, err := service.BeginTelegramLogin()
+	if err != nil { t.Fatal(err) }
+	code, err := service.ConfirmTelegramStart(startToken, "987654321")
+	if err != nil { t.Fatal(err) }
+	login, err := service.VerifyTelegramCode(attemptID, code)
+	if err != nil { t.Fatal(err) }
+	if login.AccountID == "" || login.Session == "" || !login.IsNew { t.Fatalf("unexpected Telegram login: %+v", login) }
+	replay, err := service.VerifyTelegramCode(attemptID, code)
+	if err == nil || replay.Session != "" { t.Fatal("Telegram code must be single-use") }
+}
+
+func TestTelegramLoginRejectsInvalidStartAndLimitsCodeAttempts(t *testing.T) {
+	service, err := NewMemoryService(nil)
+	if err != nil { t.Fatal(err) }
+	attemptID, startToken, err := service.BeginTelegramLogin()
+	if err != nil { t.Fatal(err) }
+	if _, err := service.ConfirmTelegramStart("wrong-token", "123"); err == nil { t.Fatal("invalid start token must be rejected") }
+	if _, err := service.ConfirmTelegramStart(startToken, "123"); err != nil { t.Fatal(err) }
+	for i := 0; i < maxAttempts; i++ {
+		if _, err := service.VerifyTelegramCode(attemptID, "x"); err == nil { t.Fatal("wrong code must be rejected") }
+	}
+	if _, err := service.VerifyTelegramCode(attemptID, "000000"); err == nil { t.Fatal("attempt limit must invalidate challenge") }
+}
+
+func TestTelegramHTTPRequestAndVerify(t *testing.T) {
+	service, err := NewMemoryService(nil)
+	if err != nil { t.Fatal(err) }
+	handler := NewHandler(service, "korgram_auth_bot")
+	request := httptest.NewRecorder()
+	handler.ServeHTTP(request, httptest.NewRequest(http.MethodPost, "/v1/auth/telegram/request", strings.NewReader(`{}`)))
+	if request.Code != http.StatusAccepted { t.Fatalf("request status=%d body=%s", request.Code, request.Body.String()) }
+	var issued struct { AttemptID string `json:"attempt_id"`; BotURL string `json:"bot_url"` }
+	if err := json.Unmarshal(request.Body.Bytes(), &issued); err != nil { t.Fatal(err) }
+	if issued.AttemptID == "" || !strings.HasPrefix(issued.BotURL, "https://t.me/korgram_auth_bot?start=") { t.Fatalf("unexpected login response: %+v", issued) }
+}
+
+type persistentTelegramFake struct {
+	durableFakeStore
+	challenges map[string]TelegramChallenge
+	startTokens map[string]string
+	identities map[string]string
+}
+
+func newPersistentTelegramFake() *persistentTelegramFake {
+	return &persistentTelegramFake{
+		challenges: map[string]TelegramChallenge{},
+		startTokens: map[string]string{},
+		identities: map[string]string{},
+	}
+}
+func (s *persistentTelegramFake) CreateTelegramChallenge(_ context.Context, id string, tokenHash []byte, expiry time.Time) error {
+	s.challenges[id] = TelegramChallenge{AttemptID:id, CodeMAC:nil, ExpiresAt:expiry}
+	s.startTokens[string(tokenHash)] = id
+	return nil
+}
+func (s *persistentTelegramFake) ConfirmTelegramChallenge(_ context.Context, tokenHash []byte, telegramID string, codeMAC []byte) error {
+	id := s.startTokens[string(tokenHash)]
+	ch, ok := s.challenges[id]
+	if !ok || ch.Confirmed || time.Now().After(ch.ExpiresAt) { return context.DeadlineExceeded }
+	ch.TelegramID, ch.CodeMAC, ch.Confirmed = telegramID, append([]byte(nil), codeMAC...), true
+	s.challenges[id] = ch
+	return nil
+}
+func (s *persistentTelegramFake) GetTelegramChallenge(_ context.Context, id string) (TelegramChallenge, error) {
+	ch, ok := s.challenges[id]
+	if !ok { return TelegramChallenge{}, context.DeadlineExceeded }
+	ch.CodeMAC = append([]byte(nil), ch.CodeMAC...)
+	return ch, nil
+}
+func (s *persistentTelegramFake) IncrementTelegramAttempts(_ context.Context, id string) error {
+	ch, ok := s.challenges[id]
+	if !ok { return context.DeadlineExceeded }
+	ch.Attempts++
+	s.challenges[id] = ch
+	return nil
+}
+func (s *persistentTelegramFake) ConsumeTelegramChallenge(_ context.Context, id string, codeMAC []byte) (string, error) {
+	ch, ok := s.challenges[id]
+	if !ok || !ch.Confirmed || ch.Attempts >= maxAttempts || !time.Now().Before(ch.ExpiresAt) || !hmac.Equal(ch.CodeMAC, codeMAC) {
+		return "", context.DeadlineExceeded
+	}
+	delete(s.challenges, id)
+	return ch.TelegramID, nil
+}
+func (s *persistentTelegramFake) CreateOrGetTelegramAccount(_ context.Context, telegramID string) (string, bool, error) {
+	if id, ok := s.identities[telegramID]; ok { return id, false, nil }
+	id := "telegram-account-" + telegramID
+	s.identities[telegramID] = id
+	return id, true, nil
+}
+
+func TestTelegramChallengeSurvivesServiceRestartWithStableKey(t *testing.T) {
+	store := newPersistentTelegramFake()
+	key := []byte("a-stable-test-key-with-at-least-32-bytes")
+	first, err := NewPersistentServiceWithKey(nil, store, key)
+	if err != nil { t.Fatal(err) }
+	attemptID, startToken, err := first.BeginTelegramLogin()
+	if err != nil { t.Fatal(err) }
+	code, err := first.ConfirmTelegramStart(startToken, "987654321")
+	if err != nil { t.Fatal(err) }
+
+	// A new service instance simulates an API process restart. The challenge and
+	// HMAC key are durable/shared, so verification should still succeed.
+	second, err := NewPersistentServiceWithKey(nil, store, key)
+	if err != nil { t.Fatal(err) }
+	login, err := second.VerifyTelegramCode(attemptID, code)
+	if err != nil { t.Fatalf("verify after restart: %v", err) }
+	if login.AccountID == "" || login.Session == "" { t.Fatalf("unexpected login: %+v", login) }
+	if _, err := second.VerifyTelegramCode(attemptID, code); err == nil { t.Fatal("persisted challenge must be single-use") }
+}
+
+func TestPersistentServiceRequiresStrongTelegramHMACKey(t *testing.T) {
+	if _, err := NewPersistentServiceWithKey(nil, newPersistentTelegramFake(), []byte("short")); err == nil {
+		t.Fatal("expected short HMAC key to be rejected")
 	}
 }

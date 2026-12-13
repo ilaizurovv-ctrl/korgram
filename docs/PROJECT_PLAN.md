@@ -2,14 +2,15 @@
 
 ## Product direction
 
-KorGram is an independent messenger targeting feature parity with modern full-featured messengers, using its own backend, database schema, API, and client protocol. Telegram-like capabilities are a product reference only: KorGram will not use Telegram APIs, MTProto, Telegram servers, proprietary Telegram code, branding, or visual assets.
+KorGram is an independent messenger targeting feature parity with modern full-featured messengers, using its own backend, database schema, API, and client protocol. Telegram-like capabilities are a product reference only. KorGram will not use MTProto, Telegram servers for messaging, proprietary Telegram code, branding, or visual assets. The Telegram Bot API is selected only for external account verification.
 
 The first and primary client is Android. The backend and API remain platform-neutral so other clients can be considered later.
 
 ## Current implementation
 
 - Go HTTP API with a health endpoint and graceful shutdown.
-- Development-only phone OTP request/verification using cryptographically generated codes.
+- Telegram Bot API long polling, five-minute one-time login codes, Telegram-ID account linking, and Telegram-only login endpoints are implemented.
+- PostgreSQL-backed Telegram challenges, single-use verification, attempt counters, and stable HMAC key support are implemented.
 - PostgreSQL persistence for account records when DATABASE_URL is configured.
 - PostgreSQL-backed account records and bearer sessions with expiry; current-session logout/revocation is implemented.
 - OTP challenges remain process-local and are lost on restart.
@@ -28,18 +29,22 @@ Anything not listed above is planned, not implemented.
 - [ ] Threat model and data lifecycle decisions.
 
 ### Phase 1 — identity and durable authentication
-- [ ] Persistent OTP challenges with expiry, attempt limits, and one-time use.
+- [x] Select Telegram bot as the only initial sign-in provider; phone/SMS fallback is out of scope.
+- [x] Add migration design for optional phone numbers and provider-based account identities.
+- [x] Implement Telegram bot challenge creation, Bot API long polling, and one-time code verification.
+- [x] Move Telegram challenge state to PostgreSQL before public registration.
 - [x] Persistent sessions with hashed bearer tokens, expiry, and current-session logout/revocation (device metadata and multi-device management remain planned).
 - [x] Bearer authentication and GET /v1/me.
 - [x] Initial profile fields: first/last name, display name, avatar URL metadata, unique KorGram ID (profile editing remains planned).
 - [ ] Rate limits, resend cooldowns, abuse controls, and generic error responses.
-- [ ] Real SMS provider adapter (provider and cost to be decided; development OTP must remain local-only).
+- [x] Android Telegram handoff, code entry, API client, and Android Keystore-backed session storage.
+- [ ] Remove or isolate the legacy phone OTP flow after Telegram sign-in is complete.
 
 ### Phase 2 — Android client foundation
 - [x] Native Kotlin + Jetpack Compose application scaffold.
 - [x] Initial chat list, contacts, and settings navigation shell (demo content only).
-- [ ] Sign-in and profile setup flows connected to the KorGram API.
-- [ ] Secure Android Keystore-backed credential storage.
+- [x] Initial Telegram sign-in flow connected to the KorGram API (profile setup remains planned).
+- [x] Secure Android Keystore-backed credential storage.
 - [ ] API client, error handling, reconnect strategy, and offline behavior.
 - [ ] Local persistence and notification foundation.
 

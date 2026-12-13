@@ -54,7 +54,7 @@ type SessionRevoker interface {
 
 type Profile struct {
 	AccountID string `json:"account_id"`
-	Phone string `json:"phone"`
+	Phone string `json:"phone,omitempty"`
 	DisplayName string `json:"display_name"`
 	FirstName string `json:"first_name"`
 	LastName string `json:"last_name"`
@@ -76,6 +76,8 @@ type Service struct {
 	accounts map[string]*account
 	sessions map[string]string // SHA-256 token hash -> account ID (memory mode only)
 	sessionExpiry map[string]time.Time
+	telegramChallenges map[string]*telegramChallenge
+	telegramStore TelegramChallengeStore
 	key []byte
 	sender CodeSender
 	now func() time.Time
@@ -99,6 +101,16 @@ func NewPersistentService(sender CodeSender, store AccountStore) (*Service, erro
 	service.accountStore = store
 	if sessions, ok := store.(SessionStore); ok { service.sessionStore = sessions }
 	if profiles, ok := store.(ProfileStore); ok { service.profileStore = profiles }
+	if challenges, ok := store.(TelegramChallengeStore); ok { service.telegramStore = challenges }
+	return service, nil
+}
+
+
+func NewPersistentServiceWithKey(sender CodeSender, store AccountStore, key []byte) (*Service, error) {
+	if len(key) < 32 { return nil, errors.New("AUTH_HMAC_KEY must contain at least 32 bytes") }
+	service, err := NewPersistentService(sender, store)
+	if err != nil { return nil, err }
+	service.key = append([]byte(nil), key...)
 	return service, nil
 }
 
@@ -213,12 +225,18 @@ func (s *Service) GetProfile(ctx context.Context, accountID string) (Profile, er
 	return Profile{}, errors.New("profile not found")
 }
 
-type Handler struct { service *Service }
+type Handler struct { service *Service; botUsername string }
 
-func NewHandler(service *Service) http.Handler { return &Handler{service: service} }
+func NewHandler(service *Service, botUsername ...string) http.Handler {
+	name := ""
+	if len(botUsername) > 0 { name = strings.TrimPrefix(botUsername[0], "@") }
+	return &Handler{service: service, botUsername: name}
+}
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
+	case r.URL.Path == "/v1/auth/telegram/request" && r.Method == http.MethodPost: h.requestTelegramLogin(w, r)
+	case r.URL.Path == "/v1/auth/telegram/verify" && r.Method == http.MethodPost: h.verifyTelegramLogin(w, r)
 	case r.URL.Path == "/v1/auth/phone/request" && r.Method == http.MethodPost: h.requestCode(w, r)
 	case r.URL.Path == "/v1/auth/phone/verify" && r.Method == http.MethodPost: h.verifyCode(w, r)
 	case r.URL.Path == "/v1/me" && r.Method == http.MethodGet: h.me(w, r)
